@@ -3,7 +3,6 @@
 
 #include <QAction>
 #include <QApplication>
-#include <QComboBox>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -115,7 +114,6 @@ MainWindow::MainWindow()
     auto* layout = new QVBoxLayout(contents);
     layout->setContentsMargins(16, 12, 16, 10);
     layout->setSpacing(8);
-    auto* top = new QHBoxLayout;
     heading_ = new QLabel;
     heading_->setTextFormat(Qt::PlainText);
     heading_->setMinimumWidth(0);
@@ -124,32 +122,7 @@ MainWindow::MainWindow()
     headingFont.setBold(true);
     headingFont.setPointSizeF(headingFont.pointSizeF() + 2);
     heading_->setFont(headingFont);
-    top->addWidget(heading_, 1);
-    auto* methodLabel = new QLabel(QStringLiteral("Compression &method"));
-    method_ = new QComboBox;
-    method_->setObjectName(QStringLiteral("compressionMethod"));
-    method_->setCursor(Qt::PointingHandCursor);
-    for (const auto method : {Method::store, Method::huffman, Method::lz77, Method::hybrid}) {
-        method_->addItem(methodText(method), static_cast<int>(method));
-    }
-    method_->setCurrentIndex(2);
-    methodLabel->setBuddy(method_);
-    top->addWidget(methodLabel);
-    top->addWidget(method_);
-
-    auto* levelLabel = new QLabel(QStringLiteral("Hash chain &level"));
-    level_ = new QComboBox;
-    level_->setObjectName(QStringLiteral("compressionLevel"));
-    level_->setCursor(Qt::PointingHandCursor);
-    level_->addItem(QStringLiteral("Fast (8)"), static_cast<int>(Level::fast));
-    level_->addItem(QStringLiteral("Normal (64)"), static_cast<int>(Level::normal));
-    level_->addItem(QStringLiteral("Best (256)"), static_cast<int>(Level::best));
-    level_->setCurrentIndex(1);
-    levelLabel->setBuddy(level_);
-    top->addSpacing(8);
-    top->addWidget(levelLabel);
-    top->addWidget(level_);
-    layout->addLayout(top);
+    layout->addWidget(heading_);
 
     table_ = new QTableWidget(0, 5);
     table_->setObjectName(QStringLiteral("archiveTable"));
@@ -179,7 +152,6 @@ MainWindow::MainWindow()
     connect(extractAction_, &QAction::triggered, this, [this] { extract(false); });
     connect(extractAllAction_, &QAction::triggered, this, [this] { extract(true); });
     connect(inspectAction_, &QAction::triggered, this, &MainWindow::inspect);
-    connect(method_, &QComboBox::currentIndexChanged, this, &MainWindow::updateActions);
     connect(table_, &QTableWidget::itemSelectionChanged, this, &MainWindow::updateActions);
     refresh();
     statusBar()->showMessage(QStringLiteral("Ready"));
@@ -187,15 +159,12 @@ MainWindow::MainWindow()
 
 void MainWindow::updateActions()
 {
-    const auto method = static_cast<Method>(method_->currentData().toInt());
     addAction_->setEnabled(!busy_);
     openAction_->setEnabled(!busy_);
     inspectAction_->setEnabled(!busy_);
     createAction_->setEnabled(!busy_ && !sources_.empty());
     extractAction_->setEnabled(!busy_ && archive_ && table_->selectionModel()->hasSelection());
     extractAllAction_->setEnabled(!busy_ && archive_);
-    method_->setEnabled(!busy_);
-    level_->setEnabled(!busy_ && (method == Method::lz77 || method == Method::hybrid));
 }
 
 void MainWindow::refresh()
@@ -329,12 +298,10 @@ void MainWindow::create()
     if (!path.endsWith(QStringLiteral(".marc"), Qt::CaseInsensitive)) {
         path += QStringLiteral(".marc");
     }
-    const auto method = static_cast<Method>(method_->currentData().toInt());
-    const auto level = static_cast<Level>(level_->currentData().toInt());
     perform(QStringLiteral("Creating archive"), [&] {
         QElapsedTimer timer;
         timer.start();
-        createArchive(localPath(path), sources_, method, {Finder::hashChain, level},
+        createArchive(localPath(path), sources_,
                       [&](std::size_t index, std::size_t total) {
             statusBar()->showMessage(QStringLiteral("Compressing file %1 of %2").arg(index + 1).arg(total));
             QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
@@ -418,7 +385,7 @@ void MainWindow::inspect()
             return;
         }
     }
-    Inspector dialog(std::move(sample), static_cast<Level>(level_->currentData().toInt()), this);
+    Inspector dialog(std::move(sample), this);
     dialog.exec();
 }
 

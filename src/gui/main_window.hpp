@@ -6,7 +6,6 @@
 #include <memory>
 
 class QAction;
-class QComboBox;
 class QLabel;
 class QTableWidget;
 
@@ -32,8 +31,6 @@ private:
     QTableWidget* table_;
     QLabel* heading_;
     QLabel* totals_;
-    QComboBox* method_;
-    QComboBox* level_;
     QAction* addAction_;
     QAction* createAction_;
     QAction* openAction_;

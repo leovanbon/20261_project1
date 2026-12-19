@@ -19,14 +19,8 @@ inline constexpr std::size_t windowSize = 32768;
 inline constexpr std::size_t minMatch = 3;
 inline constexpr std::size_t maxMatch = 258;
 
-enum class Method : Byte { store, huffman, lz77, hybrid };
-enum class Finder { bruteForce, hashChain };
-enum class Level : std::size_t { fast = 8, normal = 64, best = 256 };
-
-struct Options {
-    Finder finder = Finder::hashChain;
-    Level level = Level::normal;
-};
+// Values 1 and 2 are retained for reading older MARC archives.
+enum class Method : Byte { store = 0, huffman = 1, lz77 = 2, deflate = 3 };
 
 struct MatchStats {
     std::uint64_t candidates = 0;
@@ -52,6 +46,7 @@ struct LzEvent {
     Token output;
     MatchStats stats;
     std::span<const std::size_t> chain;
+    ByteView serialized;
 };
 
 using LzTrace = std::function<void(const LzEvent&)>;
@@ -86,12 +81,12 @@ struct Compressed {
 std::string_view methodName(Method method);
 Bytes huffmanEncode(ByteView input, const HuffmanTrace& trace = {});
 Bytes huffmanDecode(ByteView payload, std::size_t originalSize);
-Bytes lzEncode(ByteView input, Options options = {}, MatchStats* stats = nullptr,
-               const LzTrace& trace = {});
+Bytes lzEncode(ByteView input, const LzTrace& trace = {});
 Bytes lzDecode(ByteView payload, std::size_t originalSize);
 
-Bytes encode(Method method, ByteView input, Options options = {}, MatchStats* stats = nullptr);
+// Encodes a DEFLATE-style MARC payload with a serialized LZ77 token stream.
+Bytes deflateEncode(ByteView input, const LzTrace& lzTrace = {}, const HuffmanTrace& huffmanTrace = {});
 Bytes decode(Method method, ByteView payload, std::size_t originalSize);
-Compressed compress(Method preferred, ByteView input, Options options = {});
+Compressed compress(ByteView input);
 
 } // namespace marc

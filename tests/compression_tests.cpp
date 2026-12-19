@@ -37,55 +37,51 @@ void roundTrips()
         symbols[i] = static_cast<Byte>(i);
     }
     for (const auto& input : {Bytes{}, Bytes{42}, Bytes{0, 255, 254}, Bytes(4096, 0), random, symbols}) {
-        for (const auto method : {Method::store, Method::huffman, Method::lz77, Method::hybrid}) {
-            const auto encoded = encode(method, input);
-            require(decode(method, encoded, input.size()) == input, "Codec round trip failed");
-            const auto packed = compress(method, input);
-            require(packed.payload.size() <= input.size(), "Expansion fallback failed");
-            require(decode(packed.method, packed.payload, input.size()) == input, "Fallback round trip failed");
-        }
+        const auto encoded = deflateEncode(input);
+        require(decode(Method::deflate, encoded, input.size()) == input, "DEFLATE-style round trip failed");
+        const auto packed = compress(input);
+        require(packed.payload.size() <= input.size(), "Expansion fallback failed");
+        require(decode(packed.method, packed.payload, input.size()) == input, "Fallback round trip failed");
     }
     const Bytes tiny{1, 2};
-    require(compress(Method::huffman, tiny).method == Method::store, "Huffman metadata must count");
-    require(compress(Method::hybrid, tiny).method == Method::store, "Hybrid metadata must count");
-    require(compress(Method::lz77, tiny).method == Method::store, "LZ77 flags must count");
+    require(compress(tiny).method == Method::store, "Metadata must count for fallback");
+    require(compress(Bytes(4096, 'A')).method == Method::deflate, "Repetitive input should compress");
 }
 
 void matchFinding()
 {
     const Bytes overlap(260, 'x');
-    for (auto finder : {Finder::bruteForce, Finder::hashChain}) {
-        std::vector<Token> tokens;
-        MatchStats stats;
-        const auto encoded = lzEncode(overlap, {finder}, &stats, [&](const LzEvent& event) {
-            if (event.kind == LzEvent::Kind::token) {
-                tokens.push_back(event.output);
-            }
-        });
-        require(tokens == std::vector<Token>{{'x', 0, 0}, {0, 1, 258}, {'x', 0, 0}}, "Overlapping match");
-        require(stats.candidates == 1 && stats.comparisons == 258, "Comparison counters");
-        require(lzDecode(encoded, overlap.size()) == overlap, "Overlapping decode");
-    }
+    std::vector<Token> tokens;
+    MatchStats stats;
+    const auto overlapBytes = lzEncode(overlap, [&](const LzEvent& event) {
+        if (event.kind == LzEvent::Kind::token) {
+            tokens.push_back(event.output);
+        }
+        if (event.kind == LzEvent::Kind::finish) {
+            stats = event.stats;
+        }
+    });
+    require(tokens == std::vector<Token>{{'x', 0, 0}, {0, 1, 258}, {'x', 0, 0}}, "Overlapping match");
+    require(stats.candidates == 1 && stats.comparisons == 258, "Comparison counters");
+    require(lzDecode(overlapBytes, overlap.size()) == overlap, "Overlapping decode");
     for (const auto distance : {windowSize, windowSize + 1}) {
         Bytes input{1, 2, 3};
         input.resize(distance, 0);
         input.insert(input.end(), {1, 2, 3});
-        for (const auto finder : {Finder::bruteForce, Finder::hashChain}) {
-            Token final;
-            const auto encoded = lzEncode(input, {finder}, nullptr, [&](const LzEvent& event) {
-                if (event.kind == LzEvent::Kind::token && event.position == distance) {
-                    final = event.output;
-                }
-            });
-            require(final.distance == (distance == windowSize ? windowSize : 0), "Window boundary");
-            require(lzDecode(encoded, input.size()) == input, "Window round trip");
-        }
+        Token final;
+        const auto encoded = lzEncode(input, [&](const LzEvent& event) {
+            if (event.kind == LzEvent::Kind::token && event.position == distance) {
+                final = event.output;
+            }
+        });
+        require(final.distance == (distance == windowSize ? windowSize : 0), "Window boundary");
+        require(lzDecode(encoded, input.size()) == input, "Window round trip");
     }
 
     const std::string phrase = "abcabcabcxyzabcxyz";
     const Bytes consumed(phrase.begin(), phrase.end());
     bool linked = false;
-    const auto encoded = lzEncode(consumed, {}, nullptr, [&](const LzEvent& event) {
+    const auto encoded = lzEncode(consumed, [&](const LzEvent& event) {
         if (event.kind == LzEvent::Kind::token && event.position == 12) {
             linked = event.output == Token{0, 6, 6};
         }
@@ -95,7 +91,7 @@ void matchFinding()
 
     const Bytes collision{0, 0, 0, 255, 0, 130, 138};
     bool verified = false;
-    lzEncode(collision, {}, nullptr, [&](const LzEvent& event) {
+    lzEncode(collision, [&](const LzEvent& event) {
         if (event.position == 4 && event.candidate == 0 && event.matched < minMatch) {
             verified = true;
         }
@@ -103,19 +99,16 @@ void matchFinding()
     require(verified, "Hash collisions must be compared byte for byte");
 
     Bytes chain;
-    for (Byte i = 1; i <= 20; ++i) {
+    for (Byte i = 1; i <= 70; ++i) {
         chain.insert(chain.end(), {'a', 'b', 'c', i});
     }
-    const auto visits = [&](Level level) {
-        std::size_t candidates = 0;
-        lzEncode(chain, {Finder::hashChain, level}, nullptr, [&](const LzEvent& event) {
-            if (event.position == 76 && event.kind == LzEvent::Kind::candidate) {
-                ++candidates;
-            }
-        });
-        return candidates;
-    };
-    require(visits(Level::fast) == 8 && visits(Level::normal) == 19, "Hash-chain candidate cap");
+    std::size_t visits = 0;
+    lzEncode(chain, [&](const LzEvent& event) {
+        if (event.position == chain.size() - 4 && event.kind == LzEvent::Kind::candidate) {
+            ++visits;
+        }
+    });
+    require(visits == 64, "Hash-chain candidate cap");
 }
 
 void malformed()
@@ -139,7 +132,7 @@ void malformed()
     rejects([&] { huffmanDecode(two, 4); });
     two.pop_back();
     rejects([&] { huffmanDecode(two, 4); });
-    rejects([] { decode(Method::hybrid, Bytes{255, 255, 255, 255}, 1); });
+    rejects([] { decode(Method::deflate, Bytes{255, 255, 255, 255}, 1); });
     rejects([] { decode(Method::lz77, {}, maxFileSize + 1); });
 }
 

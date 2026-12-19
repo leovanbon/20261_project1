@@ -18,9 +18,9 @@
 
 namespace marc {
 
-Inspector::Inspector(std::optional<InspectorSample> sample, Level level, QWidget* parent) : QDialog(parent)
+Inspector::Inspector(std::optional<InspectorSample> sample, QWidget* parent) : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("Compression Inspector"));
+    setWindowTitle(QStringLiteral("DEFLATE-style Compression Inspector"));
     resize(870, 720);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(14, 12, 14, 12);
@@ -49,18 +49,19 @@ Inspector::Inspector(std::optional<InspectorSample> sample, Level level, QWidget
 
     auto* tabs = new QTabWidget;
     tabs->setObjectName(QStringLiteral("algorithmTabs"));
-    auto* lz = new visualization::LzView(level);
+    auto* lz = new visualization::LzView;
     auto* huffman = new visualization::HuffmanView;
-    tabs->addTab(lz, QStringLiteral("&LZ77"));
-    tabs->addTab(huffman, QStringLiteral("&Huffman"));
+    tabs->addTab(lz, QStringLiteral("&LZ77 tokens"));
+    tabs->addTab(huffman, QStringLiteral("&Huffman coding"));
     layout->addWidget(tabs, 1);
 
     const auto load = [=](ByteView bytes, const QString& name) {
         bytes = bytes.first(std::min(bytes.size(), sampleLimit));
         source->setText(QStringLiteral("%1 · %2 bytes shown · first %3 bytes at most")
                         .arg(name).arg(bytes.size()).arg(sampleLimit));
-        lz->setSample(bytes);
-        huffman->setSample(bytes);
+        auto replay = visualization::replayDeflate(bytes);
+        lz->setReplay(bytes, std::move(replay.lz));
+        huffman->setReplay(std::move(replay.huffman));
     };
     const auto useText = [=] {
         const auto utf8 = text->text().toUtf8();

@@ -1,25 +1,22 @@
 # Desktop interface verification
 
-Release build on Arch Linux with Qt 6.12.1. The desktop tests used real Qt widget interactions with Qt's offscreen platform at 760 × 570 for the main window and 760 × 650 for the inspector. The same workflow passed with the default palette and a simulated dark system palette. The standalone executable launched offscreen and stayed open until stopped. Native window-manager dialogs were outside this test run because Xvfb could not bind a display socket in the sandbox.
+The desktop tests used Qt's offscreen platform with a default palette and a simulated dark system palette. The main window was tested at 760 × 570 and the inspector at 760 × 650.
 
 ## Interaction results
 
 | Control | Observed result |
 | --- | --- |
 | Add Files | The file picker accepted two files and the queue displayed both names and sizes. |
-| Compression method | Selecting Store disabled the chain level. Selecting the hybrid enabled it. |
-| Hash chain level | The level picker accepted Fast. |
-| Create Archive | The save dialog created `demo.marc`. The table reported the hybrid and Store fallback, and the status bar displayed elapsed time. |
+| Create Archive | The save dialog created `demo.marc`. The table reported DEFLATE-style compression and Store fallback, and the status bar displayed elapsed time. |
 | Open Archive | Reopened the archive and showed the processing time. Opening a malformed file showed a warning and retained the active archive. |
 | File table | Selecting the first row enabled Extract Selected and supplied that row to Inspect. |
 | Extract Selected | The first file was written byte for byte. The second file was absent. |
 | Extract All | Both files were written byte for byte. A second extraction produced a destination conflict warning. |
 | Inspect | Opened the selected entry's sample in the LZ77 tab. |
-| Use Text | Applied an eight-byte text sample to both tabs. Enter applied an empty sample and displayed the empty state. |
+| Use Text | Ran both stages on an eight-byte text sample. Enter applied an empty sample and displayed the empty state. |
 | Load File Sample | The picker opened a binary fixture and the sample label showed its name. |
-| Match finder | Hash Chain and Brute Force were both selected, and the table reported their different candidate counts. |
-| LZ77 Previous, Next, Reset | Moved to the preceding and following encoder events and returned to step one. Both finders reached the final step. |
-| Huffman tab | Opened from the tab bar and displayed the priority queue and frequency table. |
+| LZ77 Previous, Next, Reset | Moved through encoder events, reached the end of LZ77 tokenization, and returned to step one. |
+| Huffman tab | Displayed the serialized LZ77 bytes alongside the priority queue and frequency table. |
 | Huffman Previous, Next, Reset | Moved through node selection and merging, displayed the expected final bitstream, and returned to step one. |
 | Huffman tree | Left and Right collapsed and expanded the root using the keyboard. |
 | Focus, dialog dismissal | Tab advanced focus in the inspector. Escape dismissed the inspector and the malformed archive warning. |
@@ -74,9 +71,9 @@ Release build on Arch Linux with Qt 6.12.1. The desktop tests used real Qt widge
 ### Liveliness
 
 - Dials PASS. ENERGY 1 / RHYTHM 2 / MOTION 1.
-- Consistency PASS. The archive table is quiet, the two algorithms have distinct compositions, and replay changes are immediate.
+- Consistency PASS. The archive table is quiet, the two stages have distinct layouts, and replay changes are immediate.
 - Focal point PASS. The archive centers on the file list. Each inspector tab centers on its active match or tree.
-- Whitespace PASS. The spacing separates settings and step controls from the algorithm outputs.
+- Whitespace PASS. The spacing separates the sample and step controls from the algorithm outputs.
 - Accent PASS. The system selection color identifies active rows, bytes, and tree nodes.
 - Identity motif PASS. Byte values, explicit offsets, bits, and tree edges carry the same technical vocabulary across the inspector.
 - Design read PASS. The desktop teaching-tool direction and three dials were declared before building the interface.
@@ -85,7 +82,7 @@ Release build on Arch Linux with Qt 6.12.1. The desktop tests used real Qt widge
 
 - C-1 PASS. Design decisions above explain the layout, typography, states, and accent.
 - C-2 PASS. The click-through exercised every application control.
-- C-3 PASS. The views contain the file workflow and the two requested algorithm replays.
+- C-3 PASS. The views contain the file workflow and the two stages of the same compression replay.
 - C-4 PASS. The tested desktop sizes and palettes preserved layout. Tests exercised empty, success, and error states.
 - C-5 PASS. The archive and inspector obtain their metrics from the files and encoder operations.
 - R-05 PASS. The table, byte grid, and tree use layouts based on their data.

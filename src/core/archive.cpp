@@ -39,7 +39,7 @@ void validateSizes(const Entry& entry)
     case Method::store: minimumSize = entry.originalSize; break;
     case Method::huffman: minimumSize = 7 + (entry.originalSize + 7) / 8; break;
     case Method::lz77: minimumSize = (entry.originalSize + maxMatch - 1) / maxMatch; break;
-    case Method::hybrid: minimumSize = 12; break;
+    case Method::deflate: minimumSize = 12; break;
     default: throw std::runtime_error("Unknown archive compression method");
     }
     if (entry.compressedSize < minimumSize || entry.compressedSize > entry.originalSize) {
@@ -180,13 +180,11 @@ Bytes readSample(const fs::path& path, std::size_t limit)
     return bytes;
 }
 
-void createArchive(const fs::path& path, std::span<const Source> sources, Method method,
-                   Options options, const Progress& progress)
+void createArchive(const fs::path& path, std::span<const Source> sources, const Progress& progress)
 {
     if (sources.empty() || sources.size() > maxEntries) {
         throw std::runtime_error("An archive must contain between 1 and 4096 files");
     }
-    (void)methodName(method);
     const auto target = fs::absolute(path);
     requireUnused(target);
     std::unordered_set<std::string> names;
@@ -216,7 +214,7 @@ void createArchive(const fs::path& path, std::span<const Source> sources, Method
             throw std::runtime_error("Source file changed size or could not be read: " + source.path.string());
         }
 
-        const auto compressed = compress(method, original, options);
+        const auto compressed = compress(original);
         writeField(out, static_cast<std::uint16_t>(source.name.size()));
         out.write(source.name.data(), static_cast<std::streamsize>(source.name.size()));
         writeField(out, source.size);

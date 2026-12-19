@@ -2,37 +2,36 @@
 
 namespace marc::visualization {
 
-LzReplay replayLz(ByteView sample, Options options)
+DeflateReplay replayDeflate(ByteView sample)
 {
-    LzReplay replay;
+    DeflateReplay replay;
     std::size_t searchStart = 0;
-    lzEncode(sample, options, &replay.totals, [&](LzEvent event) {
+    const auto recordLz = [&](LzEvent event) {
         if (event.kind == LzEvent::Kind::search || event.kind == LzEvent::Kind::finish) {
-            searchStart = replay.frames.size();
+            searchStart = replay.lz.frames.size();
         }
         if (event.kind == LzEvent::Kind::token) {
-            replay.tokens.push_back(event.output);
+            replay.lz.tokens.push_back(event.output);
+        }
+        if (event.kind == LzEvent::Kind::finish) {
+            replay.huffman.input.assign(event.serialized.begin(), event.serialized.end());
         }
         const auto chain = event.chain;
         event.chain = {};
-        replay.frames.push_back({event, searchStart, replay.tokens.size(), {chain.begin(), chain.end()}});
-    });
-    return replay;
-}
-
-HuffmanReplay replayHuffman(ByteView sample)
-{
-    HuffmanReplay replay;
-    huffmanEncode(sample, [&](const HuffmanEvent& event) {
-        replay.frames.push_back({event.kind, {event.nodes.begin(), event.nodes.end()},
-                                 {event.queue.begin(), event.queue.end()}, event.left,
-                                 event.right, event.parent});
+        event.serialized = {};
+        replay.lz.frames.push_back({event, searchStart, replay.lz.tokens.size(), {chain.begin(), chain.end()}});
+    };
+    const auto recordHuffman = [&](const HuffmanEvent& event) {
+        replay.huffman.frames.push_back({event.kind, {event.nodes.begin(), event.nodes.end()},
+                                         {event.queue.begin(), event.queue.end()}, event.left,
+                                         event.right, event.parent});
         if (event.kind == HuffmanEvent::Kind::finish) {
-            replay.codes.assign(event.codes.begin(), event.codes.end());
-            replay.bits.assign(event.bits.begin(), event.bits.end());
-            replay.bitCount = event.bitCount;
+            replay.huffman.codes.assign(event.codes.begin(), event.codes.end());
+            replay.huffman.bits.assign(event.bits.begin(), event.bits.end());
+            replay.huffman.bitCount = event.bitCount;
         }
-    });
+    };
+    deflateEncode(sample, recordLz, recordHuffman);
     return replay;
 }
 

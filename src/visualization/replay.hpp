@@ -14,7 +14,6 @@ struct LzFrame {
 struct LzReplay {
     std::vector<LzFrame> frames;
     std::vector<Token> tokens;
-    MatchStats totals;
 };
 
 struct HuffmanFrame {
@@ -27,13 +26,18 @@ struct HuffmanFrame {
 };
 
 struct HuffmanReplay {
+    Bytes input;
     std::vector<HuffmanFrame> frames;
     std::vector<Bytes> codes;
     Bytes bits;
     std::size_t bitCount = 0;
 };
 
-LzReplay replayLz(ByteView sample, Options options);
-HuffmanReplay replayHuffman(ByteView sample);
+struct DeflateReplay {
+    LzReplay lz;
+    HuffmanReplay huffman;
+};
+
+DeflateReplay replayDeflate(ByteView sample);
 
 } // namespace marc::visualization

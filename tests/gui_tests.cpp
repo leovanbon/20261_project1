@@ -2,7 +2,6 @@
 #include "gui/main_window.hpp"
 
 #include <QApplication>
-#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
@@ -142,14 +141,6 @@ void exerciseInspector(marc::Inspector& dialog, const QString& root)
     click(child<QPushButton>(dialog, "useText"));
     require(label->text().contains(QStringLiteral("8 bytes")), "Manual text sample");
 
-    auto* finder = child<QComboBox>(dialog, "matchFinder");
-    click(finder);
-    QTest::keyClick(finder, Qt::Key_End);
-    QTest::keyClick(finder, Qt::Key_Return);
-    require(finder->currentIndex() == 1, "Brute Force picker");
-    auto* comparison = child<QTableWidget>(dialog, "matchComparison");
-    require(comparison->item(1, 1)->text().toInt() > comparison->item(0, 1)->text().toInt(),
-            "Full-sample strategy counters");
     auto* lzStage = child<QLabel>(dialog, "lzStage");
     click(child<QPushButton>(dialog, "lzNext"));
     require(lzStage->text().startsWith(QStringLiteral("Emit")), "LZ77 Next");
@@ -158,23 +149,21 @@ void exerciseInspector(marc::Inspector& dialog, const QString& root)
     advance(dialog, "lz");
     require(child<QPlainTextEdit>(dialog, "lzTokens")->toPlainText().contains(QStringLiteral("distance 2")),
             "LZ77 token output");
+    require(lzStage->text().contains(QStringLiteral("ready for Huffman")), "LZ77 stage completion");
     click(child<QPushButton>(dialog, "lzReset"));
-    click(finder);
-    QTest::keyClick(finder, Qt::Key_Home);
-    QTest::keyClick(finder, Qt::Key_Return);
-    require(finder->currentIndex() == 0, "Hash Chain picker");
-    advance(dialog, "lz");
-    require(lzStage->text().contains(QStringLiteral("complete")), "Hash Chain reaches final step");
+    require(lzStage->text().startsWith(QStringLiteral("Search at byte 0")), "LZ77 Reset");
 
     QTest::mouseClick(tabs->tabBar(), Qt::LeftButton, Qt::NoModifier, tabs->tabBar()->tabRect(1).center());
     require(tabs->currentIndex() == 1, "Huffman tab");
+    require(child<QLabel>(dialog, "huffmanInput")->text() == QStringLiteral("04 41 42 02 00 03"),
+            "Huffman input is the serialized LZ77 token stream");
     auto* huffStage = child<QLabel>(dialog, "huffmanStage");
     click(child<QPushButton>(dialog, "huffmanNext"));
     require(huffStage->text().startsWith(QStringLiteral("Select")), "Huffman Next");
     click(child<QPushButton>(dialog, "huffmanPrevious"));
     require(huffStage->text().startsWith(QStringLiteral("Queue")), "Huffman Previous");
     advance(dialog, "huffman");
-    require(child<QPlainTextEdit>(dialog, "huffmanBits")->toPlainText() == QStringLiteral("01010101"),
+    require(child<QPlainTextEdit>(dialog, "huffmanBits")->toPlainText() == QStringLiteral("11100011 01100110"),
             "Huffman final bitstream");
     auto* tree = child<QTreeWidget>(dialog, "huffmanTree");
     tree->setCurrentItem(tree->topLevelItem(0));
@@ -227,27 +216,13 @@ void desktopFlow()
         fileChoice(dialog, root, {QStringLiteral("alpha.txt"), QStringLiteral("beta.bin")});
     });
     require(table->rowCount() == 2, "Add Files multi-selection");
-    auto* method = child<QComboBox>(window, "compressionMethod");
-    auto* level = child<QComboBox>(window, "compressionLevel");
-    click(method);
-    QTest::keyClick(method, Qt::Key_Home);
-    QTest::keyClick(method, Qt::Key_Return);
-    require(method->currentIndex() == 0 && !level->isEnabled(), "Store selection");
-    click(method);
-    QTest::keyClick(method, Qt::Key_End);
-    QTest::keyClick(method, Qt::Key_Return);
-    require(method->currentIndex() == 3 && level->isEnabled(), "Hybrid enables chain level");
-    click(level);
-    QTest::keyClick(level, Qt::Key_Home);
-    QTest::keyClick(level, Qt::Key_Return);
-    require(level->currentIndex() == 0, "Fast chain level");
 
     modal<QFileDialog>([&] { click(tool(window, "Create Archive")); }, [&](QFileDialog& dialog) {
         fileChoice(dialog, root, {QStringLiteral("demo")});
     });
     require(QFile::exists(root + "/demo.marc") && totals->text().contains(QStringLiteral("Ratio"))
             && window.statusBar()->currentMessage().contains(QStringLiteral("ms")), "Creation stats");
-    require(table->item(0, 3)->text() == QStringLiteral("LZ77 + Huffman")
+    require(table->item(0, 3)->text() == QStringLiteral("DEFLATE-style")
             && table->item(1, 3)->text() == QStringLiteral("Store"), "Effective methods in table");
 
     modal<QFileDialog>([&] { click(tool(window, "Open Archive")); }, [&](QFileDialog& dialog) {

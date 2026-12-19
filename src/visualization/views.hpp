@@ -5,7 +5,6 @@
 #include <QWidget>
 #include <memory>
 
-class QComboBox;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
@@ -31,36 +30,33 @@ private:
 
 class LzView : public QWidget {
 public:
-    explicit LzView(Level level);
-    void setSample(ByteView sample);
+    LzView();
+    void setReplay(ByteView sample, LzReplay replay);
 
 private:
     void render();
 
-    Level level_;
     std::unique_ptr<StepControls> controls_;
-    QComboBox* finder_;
     QTableWidget* bytes_;
     QLabel* stage_;
     QLabel* range_;
     QLabel* match_;
     QPlainTextEdit* candidates_;
     QPlainTextEdit* tokens_;
-    QTableWidget* comparison_;
     Bytes sample_;
-    LzReplay hash_;
-    LzReplay brute_;
+    LzReplay replay_;
 };
 
 class HuffmanView : public QWidget {
 public:
     HuffmanView();
-    void setSample(ByteView sample);
+    void setReplay(HuffmanReplay replay);
 
 private:
     void render();
 
     std::unique_ptr<StepControls> controls_;
+    QLabel* tokenBytes_;
     QLabel* stage_;
     QPlainTextEdit* queue_;
     QTableWidget* frequencies_;

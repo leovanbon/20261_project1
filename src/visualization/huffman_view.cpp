@@ -23,6 +23,11 @@ HuffmanView::HuffmanView()
 {
     auto* layout = new QVBoxLayout(this);
     controls_ = std::make_unique<StepControls>(layout, QStringLiteral("huffman"), [this] { render(); });
+    layout->addWidget(new QLabel(QStringLiteral("LZ77 output bytes (hex)")));
+    tokenBytes_ = plainLabel();
+    tokenBytes_->setObjectName(QStringLiteral("huffmanInput"));
+    tokenBytes_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    layout->addWidget(tokenBytes_);
     stage_ = plainLabel();
     stage_->setObjectName(QStringLiteral("huffmanStage"));
     auto font = stage_->font();
@@ -76,9 +81,14 @@ HuffmanView::HuffmanView()
     layout->addWidget(bits_);
 }
 
-void HuffmanView::setSample(ByteView sample)
+void HuffmanView::setReplay(HuffmanReplay replay)
 {
-    replay_ = replayHuffman(sample);
+    QStringList input;
+    for (auto byte : replay.input) {
+        input << hexByte(byte);
+    }
+    tokenBytes_->setText(input.isEmpty() ? QStringLiteral("Empty token stream") : input.join(' '));
+    replay_ = std::move(replay);
     controls_->step = 0;
     render();
 }

@@ -1,7 +1,6 @@
 #include "visualization/view_helpers.hpp"
 #include "visualization/views.hpp"
 
-#include <QComboBox>
 #include <QHeaderView>
 #include <QScrollBar>
 #include <QStringList>
@@ -30,22 +29,9 @@ QString bounds(std::size_t start, std::size_t end)
 
 } // namespace
 
-LzView::LzView(Level level) : level_(level)
+LzView::LzView()
 {
     auto* layout = new QVBoxLayout(this);
-    auto* settings = new QHBoxLayout;
-    auto* finderLabel = new QLabel(QStringLiteral("Match find&er"));
-    finder_ = new QComboBox;
-    finder_->setObjectName(QStringLiteral("matchFinder"));
-    finder_->setCursor(Qt::PointingHandCursor);
-    finder_->addItem(QStringLiteral("Hash Chain (%1 candidates)").arg(static_cast<std::size_t>(level)));
-    finder_->addItem(QStringLiteral("Brute Force"));
-    finderLabel->setBuddy(finder_);
-    settings->addWidget(finderLabel);
-    settings->addWidget(finder_);
-    settings->addStretch();
-    layout->addLayout(settings);
-
     controls_ = std::make_unique<StepControls>(layout, QStringLiteral("lz"), [this] { render(); });
     stage_ = plainLabel();
     stage_->setObjectName(QStringLiteral("lzStage"));
@@ -78,8 +64,8 @@ LzView::LzView(Level level) : level_(level)
 
     auto* detail = new QHBoxLayout;
     auto* candidateLayout = new QVBoxLayout;
-    candidateLayout->addWidget(new QLabel(QStringLiteral("Candidate positions")));
-    candidates_ = textOutput(QStringLiteral("Candidate positions"), QStringLiteral("lzCandidates"));
+    candidateLayout->addWidget(new QLabel(QStringLiteral("Hash chain candidates")));
+    candidates_ = textOutput(QStringLiteral("Hash chain candidates"), QStringLiteral("lzCandidates"));
     candidateLayout->addWidget(candidates_);
     detail->addLayout(candidateLayout, 1);
     auto* tokenLayout = new QVBoxLayout;
@@ -88,31 +74,12 @@ LzView::LzView(Level level) : level_(level)
     tokenLayout->addWidget(tokens_);
     detail->addLayout(tokenLayout, 1);
     layout->addLayout(detail, 2);
-
-    comparison_ = new QTableWidget(2, 3);
-    comparison_->setAccessibleName(QStringLiteral("Full sample match finder comparison"));
-    comparison_->setObjectName(QStringLiteral("matchComparison"));
-    comparison_->setHorizontalHeaderLabels({QStringLiteral("Full sample"), QStringLiteral("Candidates"),
-                                             QStringLiteral("Byte comparisons")});
-    comparison_->verticalHeader()->hide();
-    comparison_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    comparison_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    comparison_->setSelectionMode(QAbstractItemView::NoSelection);
-    comparison_->setFixedHeight(comparison_->horizontalHeader()->sizeHint().height()
-                                + 2 * comparison_->verticalHeader()->defaultSectionSize() + 4);
-    layout->addWidget(comparison_);
-
-    connect(finder_, &QComboBox::currentIndexChanged, this, [this] {
-        controls_->step = 0;
-        render();
-    });
 }
 
-void LzView::setSample(ByteView sample)
+void LzView::setReplay(ByteView sample, LzReplay replay)
 {
     sample_.assign(sample.begin(), sample.end());
-    hash_ = replayLz(sample, {Finder::hashChain, level_});
-    brute_ = replayLz(sample, {Finder::bruteForce, level_});
+    replay_ = std::move(replay);
     controls_->step = 0;
     bytes_->setRowCount(static_cast<int>((sample_.size() + bytesPerRow - 1) / bytesPerRow));
     bytes_->setFixedHeight(bytes_->horizontalHeader()->sizeHint().height()
@@ -123,27 +90,18 @@ void LzView::setSample(ByteView sample)
         rowOffsets << QString::number(row * bytesPerRow);
     }
     bytes_->setVerticalHeaderLabels(rowOffsets);
-    const auto putTotals = [&](int row, const QString& strategy, MatchStats stats) {
-        comparison_->setItem(row, 0, new QTableWidgetItem(strategy));
-        comparison_->setItem(row, 1, new QTableWidgetItem(QString::number(stats.candidates)));
-        comparison_->setItem(row, 2, new QTableWidgetItem(QString::number(stats.comparisons)));
-    };
-    putTotals(0, QStringLiteral("Hash Chain"), hash_.totals);
-    putTotals(1, QStringLiteral("Brute Force"), brute_.totals);
     render();
 }
 
 void LzView::render()
 {
-    const bool hash = finder_->currentIndex() == 0;
-    const auto& replay = hash ? hash_ : brute_;
     const auto step = controls_->step;
-    const auto& frame = replay.frames[step];
+    const auto& frame = replay_.frames[step];
     const auto& event = frame.event;
     const auto position = event.position;
     const auto window = position - std::min(position, windowSize);
     const auto lookaheadEnd = std::min(sample_.size(), position + maxMatch);
-    controls_->update(replay.frames.size());
+    controls_->update(replay_.frames.size());
 
     switch (event.kind) {
     case LzEvent::Kind::search:
@@ -156,7 +114,8 @@ void LzView::render()
         stage_->setText(QStringLiteral("Emit at byte %1 · %2").arg(position).arg(tokenText(event.output)));
         break;
     case LzEvent::Kind::finish:
-        stage_->setText(sample_.empty() ? QStringLiteral("Empty input") : QStringLiteral("Encoding complete"));
+        stage_->setText(sample_.empty() ? QStringLiteral("Empty input")
+                                        : QStringLiteral("Tokens ready for Huffman coding"));
         break;
     }
     range_->setText(QStringLiteral("Input (hex)   ·   Window %1   ·   Lookahead %2   ·   Current match highlighted, candidate underlined")
@@ -195,26 +154,22 @@ void LzView::render()
 
     QStringList visited;
     for (std::size_t i = frame.searchStart; i <= step; ++i) {
-        const auto& candidate = replay.frames[i].event;
+        const auto& candidate = replay_.frames[i].event;
         if (candidate.candidate) {
             visited << QString::number(*candidate.candidate);
         }
     }
-    auto candidateText = QStringLiteral("Examined this search: %1")
-                             .arg(visited.isEmpty() ? QStringLiteral("none") : visited.join(QStringLiteral(", ")));
-    if (hash) {
-        QStringList chain;
-        for (const auto offset : replay.frames[frame.searchStart].chain) {
-            chain << QString::number(offset);
-        }
-        candidateText.prepend(QStringLiteral("Bucket %1\nIn-window chain: %2\n")
-                              .arg(event.bucket ? QString::number(*event.bucket) : QStringLiteral("n/a"),
-                                   chain.isEmpty() ? QStringLiteral("empty") : chain.join(QStringLiteral(" → "))));
+    QStringList chain;
+    for (const auto offset : replay_.frames[frame.searchStart].chain) {
+        chain << QString::number(offset);
     }
-    candidates_->setPlainText(candidateText);
+    candidates_->setPlainText(QStringLiteral("Bucket %1\nIn-window chain: %2\nExamined this search: %3")
+                              .arg(event.bucket ? QString::number(*event.bucket) : QStringLiteral("n/a"),
+                                   chain.isEmpty() ? QStringLiteral("empty") : chain.join(QStringLiteral(" → ")),
+                                   visited.isEmpty() ? QStringLiteral("none") : visited.join(QStringLiteral(", "))));
     QStringList output;
     for (std::size_t i = 0; i < frame.tokenCount; ++i) {
-        output << QStringLiteral("%1  %2").arg(i + 1, 2).arg(tokenText(replay.tokens[i]));
+        output << QStringLiteral("%1  %2").arg(i + 1, 2).arg(tokenText(replay_.tokens[i]));
     }
     tokens_->setPlainText(output.isEmpty() ? QStringLiteral("No tokens emitted") : output.join('\n'));
     tokens_->verticalScrollBar()->setValue(tokens_->verticalScrollBar()->maximum());

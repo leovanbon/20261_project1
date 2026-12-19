@@ -6,6 +6,7 @@ namespace marc {
 namespace {
 
 constexpr std::size_t bucketCount = 32768;
+constexpr std::size_t maxChainLength = 64;
 constexpr std::size_t noPosition = static_cast<std::size_t>(-1);
 
 class HashChain {
@@ -35,22 +36,13 @@ private:
 
 } // namespace
 
-Bytes lzEncode(ByteView input, Options options, MatchStats* stats, const LzTrace& trace)
+Bytes lzEncode(ByteView input, const LzTrace& trace)
 {
     if (input.size() > maxFileSize) {
         throw std::runtime_error("LZ77 input exceeds the size limit");
     }
-    if (options.finder != Finder::bruteForce && options.finder != Finder::hashChain) {
-        throw std::invalid_argument("Unknown LZ77 match finder");
-    }
-    const auto limit = static_cast<std::size_t>(options.level);
-    if (limit != 8 && limit != 64 && limit != 256) {
-        throw std::invalid_argument("Unknown LZ77 compression level");
-    }
-
-    const bool useHash = options.finder == Finder::hashChain;
     std::optional<HashChain> chain;
-    if (useHash && input.size() >= minMatch) {
+    if (input.size() >= minMatch) {
         chain.emplace();
     }
     MatchStats totals;
@@ -63,46 +55,39 @@ Bytes lzEncode(ByteView input, Options options, MatchStats* stats, const LzTrace
         std::optional<std::size_t> bucket;
         std::size_t candidate = noPosition;
         if (available >= minMatch) {
-            if (useHash) {
-                bucket = HashChain::bucket(input, position);
-                candidate = chain->head(*bucket);
-            } else if (position != 0) {
-                candidate = position - 1;
-            }
+            bucket = HashChain::bucket(input, position);
+            candidate = chain->head(*bucket);
         }
         Token best{};
         if (trace) {
             std::vector<std::size_t> positions;
-            if (useHash) {
-                for (auto current = candidate; current != noPosition && current >= first;
-                     current = chain->previous(current)) {
-                    positions.push_back(current);
-                }
+            for (auto current = candidate; current != noPosition && current >= first;
+                 current = chain->previous(current)) {
+                positions.push_back(current);
             }
-            trace({LzEvent::Kind::search, position, bucket, {}, 0, best, {}, totals, positions});
+            trace({LzEvent::Kind::search, position, bucket, {}, 0, best, {}, totals, positions, {}});
         }
-        const auto attempts = useHash ? limit : windowSize;
         for (std::size_t visited = 0;
-             candidate != noPosition && candidate >= first && visited < attempts;
+             candidate != noPosition && candidate >= first && visited < maxChainLength;
              ++visited) {
             std::size_t length = 0;
             // Reading through the current position allows self-overlapping matches.
             while (length < available && input[candidate + length] == input[position + length]) {
                 ++length;
             }
-            ++totals.candidates;
-            totals.comparisons += length + (length < available);
             if (length >= minMatch && length > best.length) {
                 best = {0, static_cast<std::uint16_t>(position - candidate),
                         static_cast<std::uint16_t>(length)};
             }
             if (trace) {
-                trace({LzEvent::Kind::candidate, position, bucket, candidate, length, best, {}, totals, {}});
+                ++totals.candidates;
+                totals.comparisons += length + (length < available);
+                trace({LzEvent::Kind::candidate, position, bucket, candidate, length, best, {}, totals, {}, {}});
             }
             if (length == available || candidate == first) {
                 break;
             }
-            candidate = useHash ? chain->previous(candidate) : candidate - 1;
+            candidate = chain->previous(candidate);
         }
 
         if (tokenIndex == 0) {
@@ -120,7 +105,7 @@ Bytes lzEncode(ByteView input, Options options, MatchStats* stats, const LzTrace
         }
         tokenIndex = (tokenIndex + 1) % 8;
         if (trace) {
-            trace({LzEvent::Kind::token, position, bucket, {}, 0, best, output, totals, {}});
+            trace({LzEvent::Kind::token, position, bucket, {}, 0, best, output, totals, {}, {}});
         }
         const auto consumed = std::max<std::size_t>(1, best.length);
         if (chain) {
@@ -130,11 +115,8 @@ Bytes lzEncode(ByteView input, Options options, MatchStats* stats, const LzTrace
         }
         position += consumed;
     }
-    if (stats) {
-        *stats = totals;
-    }
     if (trace) {
-        trace({LzEvent::Kind::finish, input.size(), {}, {}, 0, {}, {}, totals, {}});
+        trace({LzEvent::Kind::finish, input.size(), {}, {}, 0, {}, {}, totals, {}, payload});
     }
     return payload;
 }

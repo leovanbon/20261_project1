@@ -32,8 +32,7 @@ using Progress = std::function<void(std::size_t index, std::size_t total)>;
 Source describeSource(const std::filesystem::path& path);
 Bytes readSample(const std::filesystem::path& path, std::size_t limit);
 void createArchive(const std::filesystem::path& path,
-                   std::span<const Source> sources, Method method, Options options = {},
-                   const Progress& progress = {});
+                   std::span<const Source> sources, const Progress& progress = {});
 
 class Archive {
 public:

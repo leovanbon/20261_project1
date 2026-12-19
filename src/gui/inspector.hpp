@@ -16,7 +16,7 @@ class Inspector : public QDialog {
 public:
     static constexpr std::size_t sampleLimit = 64;
 
-    Inspector(std::optional<InspectorSample> sample, Level level, QWidget* parent);
+    Inspector(std::optional<InspectorSample> sample, QWidget* parent);
 };
 
 } // namespace marc

@@ -67,44 +67,42 @@ void roundTrips(const fs::path& root)
     write(root / "empty.bin", {});
     const std::array sources{describeSource(root / "first.bin"), describeSource(root / "second.bin"),
                              describeSource(root / "empty.bin")};
-    for (const auto method : {Method::store, Method::huffman, Method::lz77, Method::hybrid}) {
-        const auto directory = root / std::to_string(static_cast<Byte>(method));
-        fs::create_directory(directory);
-        const auto path = directory / "files.marc";
-        createArchive(path, sources, method);
-        Archive archive(path);
-        const auto entries = archive.entries();
-        require(entries.size() == 3 && entries[0].method == method && entries[1].method == Method::store,
-                "Effective archive methods");
-        require(archive.read(2).empty() && archive.read(1) == second && archive.read(0) == first,
-                "Random access round trip");
-        archive.extract(std::array<std::size_t, 1>{1}, directory);
-        require(load(directory / "second.bin") == second && !fs::exists(directory / "first.bin"),
-                "Independent extraction");
-        rejects([&] { archive.extract(std::array<std::size_t, 3>{0, 1, 2}, directory); });
-        require(!fs::exists(directory / "first.bin"), "Conflict should fail before extracting");
-        rejects([&] { createArchive(path, sources, method); });
-        require(Archive(path).read(0) == first, "Existing archive must be preserved");
-        fs::remove(directory / "second.bin");
-        fs::create_symlink(directory / "missing", directory / "second.bin");
-        rejects([&] { archive.extract(std::array<std::size_t, 1>{1}, directory); });
-        require(!fs::exists(directory / "missing"), "Extraction followed a symlink");
-        fs::remove(directory / "second.bin");
-        rejects([&] {
-            archive.extract(std::array<std::size_t, 1>{1}, directory, [&](std::size_t, std::size_t) {
-                write(directory / "second.bin", Bytes{42});
-            });
+    const auto directory = root / "extracted";
+    fs::create_directory(directory);
+    const auto archivePath = root / "files.marc";
+    createArchive(archivePath, sources);
+    Archive archive(archivePath);
+    const auto entries = archive.entries();
+    require(entries.size() == 3 && entries[0].method == Method::deflate && entries[1].method == Method::store,
+            "Effective archive methods");
+    require(archive.read(2).empty() && archive.read(1) == second && archive.read(0) == first,
+            "Random access round trip");
+    archive.extract(std::array<std::size_t, 1>{1}, directory);
+    require(load(directory / "second.bin") == second && !fs::exists(directory / "first.bin"),
+            "Independent extraction");
+    rejects([&] { archive.extract(std::array<std::size_t, 3>{0, 1, 2}, directory); });
+    require(!fs::exists(directory / "first.bin"), "Conflict should fail before extracting");
+    rejects([&] { createArchive(archivePath, sources); });
+    require(Archive(archivePath).read(0) == first, "Existing archive must be preserved");
+    fs::remove(directory / "second.bin");
+    fs::create_symlink(directory / "missing", directory / "second.bin");
+    rejects([&] { archive.extract(std::array<std::size_t, 1>{1}, directory); });
+    require(!fs::exists(directory / "missing"), "Extraction followed a symlink");
+    fs::remove(directory / "second.bin");
+    rejects([&] {
+        archive.extract(std::array<std::size_t, 1>{1}, directory, [&](std::size_t, std::size_t) {
+            write(directory / "second.bin", Bytes{42});
         });
-        require(load(directory / "second.bin") == Bytes{42}, "A new destination must not be overwritten");
-        fs::remove(directory / "second.bin");
-        archive.extract(std::array<std::size_t, 3>{0, 1, 2}, directory);
-        require(load(directory / "first.bin") == first && load(directory / "second.bin") == second
-                && load(directory / "empty.bin").empty(), "Extract all");
-    }
+    });
+    require(load(directory / "second.bin") == Bytes{42}, "A new destination must not be overwritten");
+    fs::remove(directory / "second.bin");
+    archive.extract(std::array<std::size_t, 3>{0, 1, 2}, directory);
+    require(load(directory / "first.bin") == first && load(directory / "second.bin") == second
+            && load(directory / "empty.bin").empty(), "Extract all");
 
     const auto path = root / "changed.marc";
     write(sources[1].path, {});
-    rejects([&] { createArchive(path, sources, Method::store); });
+    rejects([&] { createArchive(path, sources); });
     require(!fs::exists(path), "Failed creation should not publish an archive");
     for (const auto& entry : fs::directory_iterator(root)) {
         require(!entry.path().filename().string().starts_with(".marc-stage-"), "Stage leaked");
@@ -124,6 +122,18 @@ Bytes makeArchive(std::string_view name, std::uint64_t original,
     bytes.push_back(method);
     bytes.insert(bytes.end(), payload.begin(), payload.end());
     return bytes;
+}
+
+void readOlderArchives(const fs::path& root)
+{
+    const auto path = root / "legacy.marc";
+    const Bytes expected(16, 'X');
+    const Bytes huffman{1, 0, 'X', 16, 0, 0, 0, 0, 0};
+    const Bytes lz{2, 'X', 1, 0, 12};
+    write(path, makeArchive("huffman.bin", expected.size(), huffman.size(), 1, huffman));
+    require(Archive(path).read(0) == expected, "Version 1 Huffman entry");
+    write(path, makeArchive("lz.bin", expected.size(), lz.size(), 2, lz));
+    require(Archive(path).read(0) == expected, "Version 1 LZ77 entry");
 }
 
 void malformed(const fs::path& root)
@@ -165,6 +175,7 @@ int main()
     try {
         Workspace workspace;
         roundTrips(workspace.path);
+        readOlderArchives(workspace.path);
         malformed(workspace.path);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
