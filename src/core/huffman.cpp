@@ -1,0 +1,173 @@
+#include "core/binary.hpp"
+#include "core/bitstream.hpp"
+
+#include <array>
+#include <queue>
+#include <tuple>
+
+namespace marc {
+namespace {
+
+using Frequencies = std::array<std::uint32_t, 256>;
+using Codes = std::array<Bytes, 256>;
+inline constexpr std::size_t maxHuffmanInput = maxFileSize + (maxFileSize + 7) / 8;
+
+std::vector<HuffmanNode> buildTree(const Frequencies& frequencies, const HuffmanTrace& trace = {})
+{
+    std::vector<HuffmanNode> nodes;
+    const auto heavier = [&](int a, int b) {
+        return std::tie(nodes[a].weight, a) > std::tie(nodes[b].weight, b);
+    };
+    std::priority_queue<int, std::vector<int>, decltype(heavier)> queue(heavier);
+    for (int symbol = 0; symbol < 256; ++symbol) {
+        if (frequencies[symbol] != 0) {
+            const auto id = static_cast<int>(nodes.size());
+            nodes.push_back({frequencies[symbol], symbol});
+            queue.push(id);
+        }
+    }
+
+    const auto record = [&](HuffmanEvent::Kind kind, int left = -1, int right = -1, int parent = -1) {
+        auto copy = queue;
+        std::vector<int> ordered;
+        while (!copy.empty()) {
+            ordered.push_back(copy.top());
+            copy.pop();
+        }
+        trace({kind, nodes, ordered, left, right, parent, {}, {}, 0});
+    };
+
+    if (trace) {
+        record(HuffmanEvent::Kind::queue);
+    }
+    while (queue.size() > 1) {
+        const int left = queue.top();
+        queue.pop();
+        const int right = queue.top();
+        queue.pop();
+        if (trace) {
+            record(HuffmanEvent::Kind::select, left, right);
+        }
+        const auto parent = static_cast<int>(nodes.size());
+        nodes.push_back({nodes[left].weight + nodes[right].weight, -1, left, right});
+        queue.push(parent);
+        if (trace) {
+            record(HuffmanEvent::Kind::merge, left, right, parent);
+        }
+    }
+    return nodes;
+}
+
+void assignCodes(std::span<const HuffmanNode> nodes, int index, Bytes& path, Codes& codes)
+{
+    const auto& node = nodes[index];
+    if (node.symbol >= 0) {
+        codes[node.symbol] = path.empty() ? Bytes{0} : path;
+        return;
+    }
+    path.push_back(0);
+    assignCodes(nodes, node.left, path, codes);
+    path.back() = 1;
+    assignCodes(nodes, node.right, path, codes);
+    path.pop_back();
+}
+
+} // namespace
+
+Bytes huffmanEncode(ByteView input, const HuffmanTrace& trace)
+{
+    if (input.size() > maxHuffmanInput) {
+        throw std::runtime_error("Huffman input exceeds the size limit");
+    }
+    Frequencies frequencies{};
+    for (const Byte symbol : input) {
+        ++frequencies[symbol];
+    }
+
+    Bytes payload;
+    std::uint16_t count = 0;
+    for (const auto frequency : frequencies) {
+        count += frequency != 0;
+    }
+    appendLittle(payload, count);
+    for (std::size_t symbol = 0; symbol < frequencies.size(); ++symbol) {
+        if (frequencies[symbol] != 0) {
+            payload.push_back(static_cast<Byte>(symbol));
+            appendLittle(payload, frequencies[symbol]);
+        }
+    }
+
+    const auto nodes = buildTree(frequencies, trace);
+    Codes codes;
+    if (!nodes.empty()) {
+        Bytes path;
+        assignCodes(nodes, static_cast<int>(nodes.size()) - 1, path, codes);
+    }
+    const auto dataOffset = payload.size();
+    BitWriter bits(payload);
+    for (const auto symbol : input) {
+        for (const auto bit : codes[symbol]) {
+            bits.write(bit);
+        }
+    }
+    if (trace) {
+        const std::vector<int> root = nodes.empty() ? std::vector<int>{}
+                                                  : std::vector<int>{static_cast<int>(nodes.size()) - 1};
+        trace({HuffmanEvent::Kind::finish, nodes, root, -1, -1, -1,
+               codes, ByteView(payload).subspan(dataOffset), bits.count()});
+    }
+    return payload;
+}
+
+Bytes huffmanDecode(ByteView payload, std::size_t originalSize)
+{
+    if (originalSize > maxHuffmanInput) {
+        throw std::runtime_error("Huffman output exceeds the size limit");
+    }
+    Cursor cursor(payload);
+    const auto count = cursor.read<std::uint16_t>();
+    if (count > 256 || count > originalSize) {
+        throw std::runtime_error("Invalid Huffman symbol count");
+    }
+    Frequencies remaining{};
+    std::uint64_t total = 0;
+    for (std::uint16_t i = 0; i < count; ++i) {
+        const auto symbol = cursor.byte();
+        const auto weight = cursor.read<std::uint32_t>();
+        if (weight == 0 || remaining[symbol] != 0) {
+            throw std::runtime_error("Invalid Huffman frequency table");
+        }
+        remaining[symbol] = weight;
+        total += weight;
+    }
+    if (total != originalSize) {
+        throw std::runtime_error("Huffman frequencies do not match the output size");
+    }
+    const auto nodes = buildTree(remaining);
+    // Even a one-symbol tree uses one bit per byte.
+    if (cursor.remaining().size() < (originalSize + 7) / 8) {
+        throw std::runtime_error("Truncated Huffman bitstream");
+    }
+    BitReader bits(cursor.remaining());
+    Bytes output;
+    output.reserve(originalSize);
+    for (std::size_t i = 0; i < originalSize; ++i) {
+        auto node = static_cast<int>(nodes.size()) - 1;
+        if (nodes.size() == 1 && bits.read() != 0) {
+            throw std::runtime_error("Invalid one-symbol Huffman code");
+        }
+        while (nodes[node].symbol < 0) {
+            node = bits.read() ? nodes[node].right : nodes[node].left;
+        }
+        const auto symbol = static_cast<Byte>(nodes[node].symbol);
+        if (remaining[symbol] == 0) {
+            throw std::runtime_error("Decoded Huffman symbols do not match the frequency table");
+        }
+        --remaining[symbol];
+        output.push_back(symbol);
+    }
+    bits.finish();
+    return output;
+}
+
+} // namespace marc

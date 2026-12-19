@@ -1,0 +1,173 @@
+#include "core/archive.hpp"
+#include "core/binary.hpp"
+
+#include <array>
+#include <iostream>
+#include <random>
+
+using namespace marc;
+namespace fs = std::filesystem;
+
+namespace {
+
+void require(bool condition, const char* message)
+{
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+template<class Action>
+void rejects(Action action)
+{
+    try {
+        action();
+    } catch (const std::runtime_error&) {
+        return;
+    }
+    throw std::runtime_error("Expected the archive operation to fail");
+}
+
+struct Workspace {
+    fs::path path = fs::temp_directory_path() / ("marc-test-" + std::to_string(std::random_device{}()));
+
+    Workspace()
+    {
+        require(fs::create_directory(path), "Could not create test workspace");
+    }
+    ~Workspace()
+    {
+        std::error_code ignored;
+        fs::remove_all(path, ignored);
+    }
+};
+
+void write(const fs::path& path, ByteView data)
+{
+    std::ofstream file(path, std::ios::binary);
+    if (!data.empty()) {
+        file.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    }
+    require(static_cast<bool>(file), "Could not write test file");
+}
+
+Bytes load(const fs::path& path)
+{
+    std::ifstream file(path, std::ios::binary);
+    require(static_cast<bool>(file), "Could not open test file");
+    return {std::istreambuf_iterator<char>(file), {}};
+}
+
+void roundTrips(const fs::path& root)
+{
+    const Bytes first(4096, 'A');
+    const Bytes second{0, 127, 255, 0};
+    write(root / "first.bin", first);
+    write(root / "second.bin", second);
+    write(root / "empty.bin", {});
+    const std::array sources{describeSource(root / "first.bin"), describeSource(root / "second.bin"),
+                             describeSource(root / "empty.bin")};
+    for (const auto method : {Method::store, Method::huffman, Method::lz77, Method::hybrid}) {
+        const auto directory = root / std::to_string(static_cast<Byte>(method));
+        fs::create_directory(directory);
+        const auto path = directory / "files.marc";
+        createArchive(path, sources, method);
+        Archive archive(path);
+        const auto entries = archive.entries();
+        require(entries.size() == 3 && entries[0].method == method && entries[1].method == Method::store,
+                "Effective archive methods");
+        require(archive.read(2).empty() && archive.read(1) == second && archive.read(0) == first,
+                "Random access round trip");
+        archive.extract(std::array<std::size_t, 1>{1}, directory);
+        require(load(directory / "second.bin") == second && !fs::exists(directory / "first.bin"),
+                "Independent extraction");
+        rejects([&] { archive.extract(std::array<std::size_t, 3>{0, 1, 2}, directory); });
+        require(!fs::exists(directory / "first.bin"), "Conflict should fail before extracting");
+        rejects([&] { createArchive(path, sources, method); });
+        require(Archive(path).read(0) == first, "Existing archive must be preserved");
+        fs::remove(directory / "second.bin");
+        fs::create_symlink(directory / "missing", directory / "second.bin");
+        rejects([&] { archive.extract(std::array<std::size_t, 1>{1}, directory); });
+        require(!fs::exists(directory / "missing"), "Extraction followed a symlink");
+        fs::remove(directory / "second.bin");
+        rejects([&] {
+            archive.extract(std::array<std::size_t, 1>{1}, directory, [&](std::size_t, std::size_t) {
+                write(directory / "second.bin", Bytes{42});
+            });
+        });
+        require(load(directory / "second.bin") == Bytes{42}, "A new destination must not be overwritten");
+        fs::remove(directory / "second.bin");
+        archive.extract(std::array<std::size_t, 3>{0, 1, 2}, directory);
+        require(load(directory / "first.bin") == first && load(directory / "second.bin") == second
+                && load(directory / "empty.bin").empty(), "Extract all");
+    }
+
+    const auto path = root / "changed.marc";
+    write(sources[1].path, {});
+    rejects([&] { createArchive(path, sources, Method::store); });
+    require(!fs::exists(path), "Failed creation should not publish an archive");
+    for (const auto& entry : fs::directory_iterator(root)) {
+        require(!entry.path().filename().string().starts_with(".marc-stage-"), "Stage leaked");
+    }
+}
+
+Bytes makeArchive(std::string_view name, std::uint64_t original,
+                  std::uint64_t compressed, Byte method, ByteView payload)
+{
+    Bytes bytes{'M', 'A', 'R', 'C'};
+    appendLittle(bytes, std::uint16_t{1});
+    appendLittle(bytes, std::uint32_t{1});
+    appendLittle(bytes, static_cast<std::uint16_t>(name.size()));
+    bytes.insert(bytes.end(), name.begin(), name.end());
+    appendLittle(bytes, original);
+    appendLittle(bytes, compressed);
+    bytes.push_back(method);
+    bytes.insert(bytes.end(), payload.begin(), payload.end());
+    return bytes;
+}
+
+void malformed(const fs::path& root)
+{
+    const auto path = root / "bad.marc";
+    for (const auto name : {"/absolute", "../outside", "a/b", "a\\b", "C:file", "..", ".", "a\nb"}) {
+        write(path, makeArchive(name, 0, 0, 0, {}));
+        rejects([&] { Archive archive(path); });
+    }
+    for (const auto& bytes : {
+            makeArchive("bad", maxFileSize + 1, 0, 0, {}),
+            makeArchive("bad", 0, 1, 0, {}),
+            makeArchive("bad", 1, 1, 0, {}),
+            makeArchive("bad", 1, 1, 0, Bytes{1, 2}),
+            makeArchive("bad", 0, 0, 9, {}),
+            Bytes{'M', 'A', 'R', 'C', 2, 0, 1, 0, 0, 0},
+            Bytes{'B', 'A', 'D', '!', 1, 0, 1, 0, 0, 0},
+            Bytes{'M', 'A', 'R', 'C', 1, 0, 255, 255, 255, 255}}) {
+        write(path, bytes);
+        rejects([&] { Archive archive(path); });
+    }
+
+    auto corrupt = makeArchive("broken", 4, 4, static_cast<Byte>(Method::lz77), Bytes{1, 0, 0, 0});
+    const auto good = makeArchive("valid", 1, 1, 0, Bytes{42});
+    corrupt[6] = 2;
+    corrupt.insert(corrupt.end(), good.begin() + 10, good.end());
+    write(path, corrupt);
+    Archive archive(path);
+    require(archive.read(1) == Bytes{42}, "Unrelated corrupt payload must not be decoded");
+    rejects([&] { archive.extract(std::array<std::size_t, 1>{0}, root); });
+    require(!fs::exists(root / "broken"), "Corrupt payload was published");
+    require(archive.read(1) == Bytes{42}, "A failed extraction should leave the archive usable");
+}
+
+} // namespace
+
+int main()
+{
+    try {
+        Workspace workspace;
+        roundTrips(workspace.path);
+        malformed(workspace.path);
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
