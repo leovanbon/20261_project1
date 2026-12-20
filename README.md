@@ -1,35 +1,37 @@
 # Mini Archive Manager
 
-Mini Archive Manager is a C++20 / Qt Widgets application for HUST Project 1. It implements one DEFLATE-style compression pipeline from scratch. LZ77 finds repeated sequences with a hash chain, then Huffman codes the serialized tokens. The result uses the project's MARC format and is incompatible with RFC 1951 streams.
+Mini Archive Manager is a C++20 command-line tool for HUST Project 1. It implements one DEFLATE-style compression pipeline from scratch. LZ77 finds repeated sequences with a hash chain, then Huffman codes the serialized tokens. The result uses the project's MARC format and is incompatible with RFC 1951 streams.
 
 ## Build and run
 
-On Arch Linux, install the compiler, CMake, Ninja, and Qt Widgets. Python is used for benchmark fixtures.
-
 ```sh
-sudo pacman -S --needed gcc cmake ninja qt6-base python
+sudo pacman -S --needed gcc cmake ninja
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/mini_archive_manager
+./build/marc --help
 ```
 
-Set `-DMARC_BUILD_GUI=OFF` to build the core, core tests, and benchmark without Qt. Set `-DBUILD_TESTING=OFF` to skip test targets. The desktop tests run with Qt's offscreen platform.
+## Commands
 
-## Archive workflow
+```sh
+./build/marc create files.marc notes.txt data.csv
+./build/marc list files.marc
+mkdir extracted
+./build/marc extract files.marc extracted
+./build/marc inspect --text ABABABAB
+```
 
-1. Choose **Add Files** and select one or more files. The table shows the queue and original sizes. Files in one archive need distinct basenames.
-2. Choose **Create Archive**. The app compresses each file independently and stores the original bytes if the compressed payload grows. The table shows the resulting sizes and method. The status bar reports elapsed time.
-3. Choose **Open Archive** to browse an existing `.marc` file. Select rows for **Extract Selected**, or use **Extract All**. Outputs keep their archived basenames. If a destination exists, choose another directory or move the existing file.
-4. Choose **Inspect** to replay the pipeline on the first 64 bytes of the selected file. You can also enter text or load a file sample directly. **Previous**, **Next**, and **Reset** control the steps in each stage.
+- `create ARCHIVE FILE...` compresses each input independently and reports elapsed time. Use a distinct basename for each file.
+- `list ARCHIVE` shows original size, packed size, compression ratio, space saved, and the method used for each file. Packed sizes include codec metadata.
+- `extract ARCHIVE DIRECTORY [NAME...]` extracts to an existing directory and reports elapsed time. Provide one or more archived basenames to extract specific entries. Existing files are preserved.
+- `inspect FILE` or `inspect --text TEXT` traces the first 64 bytes through both stages.
 
-Try `ABABABAB` in the inspector. The **LZ77 tokens** tab emits two literals and a match at distance 2 with length 6. The **Huffman coding** tab takes the six resulting bytes `04 41 42 02 00 03` as its input. Follow the queue and tree merges to see the final codes and bitstream. An archive uses Store for this short input because the codec metadata outweighs the savings.
+With `ABABABAB`, LZ77 emits two literals and a match at distance 2 with length 6. The six serialized bytes `04 41 42 02 00 03` become the Huffman input. The trace shows the codes and the final bitstream. An archive uses Store for this short input because the codec metadata outweighs the savings.
 
-## Architecture
+## Reading the code
 
-- `src/core` implements the pipeline and archive format using the C++ standard library. The reader keeps each entry's payload offset for direct extraction.
-- `src/visualization` collects events from the same pipeline used to write archives. Normal archive creation runs without tracing.
-- `src/gui` connects file dialogs, the archive table, and the inspector to the core.
+Start at `deflateEncode()` in `src/core/compression.cpp`. It passes the output of `lzEncode()` in `lz77.cpp` to `huffmanEncode()` in `huffman.cpp`. The CLI in `src/main.cpp` calls that same pipeline with trace callbacks for `inspect`. Archive I/O is implemented in `src/core/archive.cpp`.
 
 ## MARC format version 1
 
@@ -70,8 +72,8 @@ build/marc_bench \
   gzip=build/bench-data/mixed.gz > build/benchmark.csv
 ```
 
-The benchmark checks exact bytes on every decode and reports the median of three in-memory runs. Payload size includes codec metadata and accounts for Store fallback. Decode time measures the stored method. Python's gzip module generates the already-compressed fixture. [Recorded results](docs/benchmark-results.csv)
+The fixture generator requires Python 3. The benchmark checks exact bytes on every decode and reports the median of three in-memory runs. Payload size includes codec metadata and accounts for Store fallback. Decode time measures the stored method. [Recorded results](docs/benchmark-results.csv)
 
 ## Verification
 
-The core suites cover pipeline round trips, Store fallback, overlapping matches, the hash chain, malformed data, compatibility, and independent extraction. The desktop test verifies the LZ77 bytes reach the Huffman stage. [Desktop verification](docs/ui-verification.md)
+The tests cover round trips, Store fallback, overlapping matches, the hash chain, malformed data, compatibility, independent extraction, and the CLI trace.

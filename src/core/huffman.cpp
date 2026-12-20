@@ -2,8 +2,9 @@
 #include "core/bitstream.hpp"
 
 #include <array>
+#include <functional>
 #include <queue>
-#include <tuple>
+#include <utility>
 
 namespace marc {
 namespace {
@@ -15,23 +16,24 @@ inline constexpr std::size_t maxHuffmanInput = maxFileSize + (maxFileSize + 7) /
 std::vector<HuffmanNode> buildTree(const Frequencies& frequencies, const HuffmanTrace& trace = {})
 {
     std::vector<HuffmanNode> nodes;
-    const auto heavier = [&](int a, int b) {
-        return std::tie(nodes[a].weight, a) > std::tie(nodes[b].weight, b);
-    };
-    std::priority_queue<int, std::vector<int>, decltype(heavier)> queue(heavier);
+    // Order by weight, then by node ID so both encoder and decoder break ties alike.
+    using Entry = std::pair<std::uint32_t, int>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
     for (int symbol = 0; symbol < 256; ++symbol) {
-        if (frequencies[symbol] != 0) {
-            const auto id = static_cast<int>(nodes.size());
-            nodes.push_back({frequencies[symbol], symbol});
-            queue.push(id);
+        const auto weight = frequencies[symbol];
+        if (weight == 0) {
+            continue;
         }
+        const auto id = static_cast<int>(nodes.size());
+        nodes.push_back({weight, symbol});
+        queue.emplace(weight, id);
     }
 
     const auto record = [&](HuffmanEvent::Kind kind, int left = -1, int right = -1, int parent = -1) {
         auto copy = queue;
         std::vector<int> ordered;
         while (!copy.empty()) {
-            ordered.push_back(copy.top());
+            ordered.push_back(copy.top().second);
             copy.pop();
         }
         trace({kind, nodes, ordered, left, right, parent, {}, {}, 0});
@@ -41,16 +43,17 @@ std::vector<HuffmanNode> buildTree(const Frequencies& frequencies, const Huffman
         record(HuffmanEvent::Kind::queue);
     }
     while (queue.size() > 1) {
-        const int left = queue.top();
+        const auto [leftWeight, left] = queue.top();
         queue.pop();
-        const int right = queue.top();
+        const auto [rightWeight, right] = queue.top();
         queue.pop();
         if (trace) {
             record(HuffmanEvent::Kind::select, left, right);
         }
         const auto parent = static_cast<int>(nodes.size());
-        nodes.push_back({nodes[left].weight + nodes[right].weight, -1, left, right});
-        queue.push(parent);
+        const auto weight = leftWeight + rightWeight;
+        nodes.push_back({weight, -1, left, right});
+        queue.emplace(weight, parent);
         if (trace) {
             record(HuffmanEvent::Kind::merge, left, right, parent);
         }
