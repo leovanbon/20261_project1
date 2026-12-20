@@ -71,32 +71,33 @@ void roundTrips(const fs::path& root)
     fs::create_directory(directory);
     const auto archivePath = root / "files.marc";
     createArchive(archivePath, sources);
-    Archive archive(archivePath);
-    const auto entries = archive.entries();
+    auto archive = openArchive(archivePath);
+    const auto& entries = archive.entries;
     require(entries.size() == 3 && entries[0].method == Method::deflate && entries[1].method == Method::store,
             "Effective archive methods");
-    require(archive.read(2).empty() && archive.read(1) == second && archive.read(0) == first,
+    require(readEntry(archive, 2).empty() && readEntry(archive, 1) == second && readEntry(archive, 0) == first,
             "Random access round trip");
-    archive.extract(std::array<std::size_t, 1>{1}, directory);
+    extractEntries(archive, std::array<std::size_t, 1>{1}, directory);
     require(load(directory / "second.bin") == second && !fs::exists(directory / "first.bin"),
             "Independent extraction");
-    rejects([&] { archive.extract(std::array<std::size_t, 3>{0, 1, 2}, directory); });
+    rejects([&] { extractEntries(archive, std::array<std::size_t, 3>{0, 1, 2}, directory); });
     require(!fs::exists(directory / "first.bin"), "Conflict should fail before extracting");
     rejects([&] { createArchive(archivePath, sources); });
-    require(Archive(archivePath).read(0) == first, "Existing archive must be preserved");
+    auto reopened = openArchive(archivePath);
+    require(readEntry(reopened, 0) == first, "Existing archive must be preserved");
     fs::remove(directory / "second.bin");
     fs::create_symlink(directory / "missing", directory / "second.bin");
-    rejects([&] { archive.extract(std::array<std::size_t, 1>{1}, directory); });
+    rejects([&] { extractEntries(archive, std::array<std::size_t, 1>{1}, directory); });
     require(!fs::exists(directory / "missing"), "Extraction followed a symlink");
     fs::remove(directory / "second.bin");
     rejects([&] {
-        archive.extract(std::array<std::size_t, 1>{1}, directory, [&](std::size_t, std::size_t) {
+        extractEntries(archive, std::array<std::size_t, 1>{1}, directory, [&](std::size_t, std::size_t) {
             write(directory / "second.bin", Bytes{42});
         });
     });
     require(load(directory / "second.bin") == Bytes{42}, "A new destination must not be overwritten");
     fs::remove(directory / "second.bin");
-    archive.extract(std::array<std::size_t, 3>{0, 1, 2}, directory);
+    extractEntries(archive, std::array<std::size_t, 3>{0, 1, 2}, directory);
     require(load(directory / "first.bin") == first && load(directory / "second.bin") == second
             && load(directory / "empty.bin").empty(), "Extract all");
 
@@ -126,14 +127,17 @@ Bytes makeArchive(std::string_view name, std::uint64_t original,
 
 void readOlderArchives(const fs::path& root)
 {
-    const auto path = root / "legacy.marc";
+    const auto huffmanPath = root / "legacy-huffman.marc";
+    const auto lzPath = root / "legacy-lz.marc";
     const Bytes expected(16, 'X');
     const Bytes huffman{1, 0, 'X', 16, 0, 0, 0, 0, 0};
     const Bytes lz{2, 'X', 1, 0, 12};
-    write(path, makeArchive("huffman.bin", expected.size(), huffman.size(), 1, huffman));
-    require(Archive(path).read(0) == expected, "Version 1 Huffman entry");
-    write(path, makeArchive("lz.bin", expected.size(), lz.size(), 2, lz));
-    require(Archive(path).read(0) == expected, "Version 1 LZ77 entry");
+    write(huffmanPath, makeArchive("huffman.bin", expected.size(), huffman.size(), 1, huffman));
+    auto huffmanArchive = openArchive(huffmanPath);
+    require(readEntry(huffmanArchive, 0) == expected, "Version 1 Huffman entry");
+    write(lzPath, makeArchive("lz.bin", expected.size(), lz.size(), 2, lz));
+    auto lzArchive = openArchive(lzPath);
+    require(readEntry(lzArchive, 0) == expected, "Version 1 LZ77 entry");
 }
 
 void malformed(const fs::path& root)
@@ -141,7 +145,7 @@ void malformed(const fs::path& root)
     const auto path = root / "bad.marc";
     for (const auto name : {"/absolute", "../outside", "a/b", "a\\b", "C:file", "..", ".", "a\nb"}) {
         write(path, makeArchive(name, 0, 0, 0, {}));
-        rejects([&] { Archive archive(path); });
+        rejects([&] { openArchive(path); });
     }
     for (const auto& bytes : {
             makeArchive("bad", maxFileSize + 1, 0, 0, {}),
@@ -153,7 +157,7 @@ void malformed(const fs::path& root)
             Bytes{'B', 'A', 'D', '!', 1, 0, 1, 0, 0, 0},
             Bytes{'M', 'A', 'R', 'C', 1, 0, 255, 255, 255, 255}}) {
         write(path, bytes);
-        rejects([&] { Archive archive(path); });
+        rejects([&] { openArchive(path); });
     }
 
     auto corrupt = makeArchive("broken", 4, 4, static_cast<Byte>(Method::lz77), Bytes{1, 0, 0, 0});
@@ -161,11 +165,11 @@ void malformed(const fs::path& root)
     corrupt[6] = 2;
     corrupt.insert(corrupt.end(), good.begin() + 10, good.end());
     write(path, corrupt);
-    Archive archive(path);
-    require(archive.read(1) == Bytes{42}, "Unrelated corrupt payload must not be decoded");
-    rejects([&] { archive.extract(std::array<std::size_t, 1>{0}, root); });
+    auto archive = openArchive(path);
+    require(readEntry(archive, 1) == Bytes{42}, "Unrelated corrupt payload must not be decoded");
+    rejects([&] { extractEntries(archive, std::array<std::size_t, 1>{0}, root); });
     require(!fs::exists(root / "broken"), "Corrupt payload was published");
-    require(archive.read(1) == Bytes{42}, "A failed extraction should leave the archive usable");
+    require(readEntry(archive, 1) == Bytes{42}, "A failed extraction should leave the archive usable");
 }
 
 } // namespace

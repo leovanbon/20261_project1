@@ -1,5 +1,4 @@
 #include "core/binary.hpp"
-#include "core/bitstream.hpp"
 
 #include <array>
 #include <functional>
@@ -75,6 +74,16 @@ void assignCodes(std::span<const HuffmanNode> nodes, int index, Bytes& path, Cod
     path.pop_back();
 }
 
+Byte readBit(ByteView data, std::size_t& position)
+{
+    if (position / 8 >= data.size()) {
+        throw std::runtime_error("Truncated Huffman bitstream");
+    }
+    const auto bit = (data[position / 8] >> (7 - position % 8)) & 1;
+    ++position;
+    return static_cast<Byte>(bit);
+}
+
 } // namespace
 
 Bytes huffmanEncode(ByteView input, const HuffmanTrace& trace)
@@ -107,17 +116,22 @@ Bytes huffmanEncode(ByteView input, const HuffmanTrace& trace)
         assignCodes(nodes, static_cast<int>(nodes.size()) - 1, path, codes);
     }
     const auto dataOffset = payload.size();
-    BitWriter bits(payload);
+    std::size_t bitCount = 0;
     for (const auto symbol : input) {
         for (const auto bit : codes[symbol]) {
-            bits.write(bit);
+            // Pack bits from the most significant to the least significant.
+            if (bitCount % 8 == 0) {
+                payload.push_back(0);
+            }
+            payload.back() |= bit << (7 - bitCount % 8);
+            ++bitCount;
         }
     }
     if (trace) {
         const std::vector<int> root = nodes.empty() ? std::vector<int>{}
                                                   : std::vector<int>{static_cast<int>(nodes.size()) - 1};
         trace({HuffmanEvent::Kind::finish, nodes, root, -1, -1, -1,
-               codes, ByteView(payload).subspan(dataOffset), bits.count()});
+               codes, ByteView(payload).subspan(dataOffset), bitCount});
     }
     return payload;
 }
@@ -127,16 +141,15 @@ Bytes huffmanDecode(ByteView payload, std::size_t originalSize)
     if (originalSize > maxHuffmanInput) {
         throw std::runtime_error("Huffman output exceeds the size limit");
     }
-    Cursor cursor(payload);
-    const auto count = cursor.read<std::uint16_t>();
+    const auto count = takeLittle<std::uint16_t>(payload);
     if (count > 256 || count > originalSize) {
         throw std::runtime_error("Invalid Huffman symbol count");
     }
     Frequencies remaining{};
     std::uint64_t total = 0;
     for (std::uint16_t i = 0; i < count; ++i) {
-        const auto symbol = cursor.byte();
-        const auto weight = cursor.read<std::uint32_t>();
+        const auto symbol = takeByte(payload);
+        const auto weight = takeLittle<std::uint32_t>(payload);
         if (weight == 0 || remaining[symbol] != 0) {
             throw std::runtime_error("Invalid Huffman frequency table");
         }
@@ -148,19 +161,19 @@ Bytes huffmanDecode(ByteView payload, std::size_t originalSize)
     }
     const auto nodes = buildTree(remaining);
     // Even a one-symbol tree uses one bit per byte.
-    if (cursor.remaining().size() < (originalSize + 7) / 8) {
+    if (payload.size() < (originalSize + 7) / 8) {
         throw std::runtime_error("Truncated Huffman bitstream");
     }
-    BitReader bits(cursor.remaining());
+    std::size_t position = 0;
     Bytes output;
     output.reserve(originalSize);
     for (std::size_t i = 0; i < originalSize; ++i) {
         auto node = static_cast<int>(nodes.size()) - 1;
-        if (nodes.size() == 1 && bits.read() != 0) {
+        if (nodes.size() == 1 && readBit(payload, position) != 0) {
             throw std::runtime_error("Invalid one-symbol Huffman code");
         }
         while (nodes[node].symbol < 0) {
-            node = bits.read() ? nodes[node].right : nodes[node].left;
+            node = readBit(payload, position) ? nodes[node].right : nodes[node].left;
         }
         const auto symbol = static_cast<Byte>(nodes[node].symbol);
         if (remaining[symbol] == 0) {
@@ -169,7 +182,14 @@ Bytes huffmanDecode(ByteView payload, std::size_t originalSize)
         --remaining[symbol];
         output.push_back(symbol);
     }
-    bits.finish();
+    if ((position + 7) / 8 != payload.size()) {
+        throw std::runtime_error("Trailing Huffman data");
+    }
+    while (position % 8 != 0) {
+        if (readBit(payload, position) != 0) {
+            throw std::runtime_error("Nonzero Huffman padding");
+        }
+    }
     return output;
 }
 

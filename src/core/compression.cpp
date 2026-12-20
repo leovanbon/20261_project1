@@ -40,13 +40,12 @@ Bytes decode(Method method, ByteView payload, std::size_t originalSize)
     case Method::lz77:
         return lzDecode(payload, originalSize);
     case Method::deflate: {
-        Cursor cursor(payload);
-        const auto size = cursor.read<std::uint32_t>();
+        const auto size = takeLittle<std::uint32_t>(payload);
         // Each token uses at most one byte per decoded byte, plus the group flags.
         if (size > originalSize + (originalSize + 7) / 8) {
             throw std::runtime_error("Invalid DEFLATE-style token stream size");
         }
-        return lzDecode(huffmanDecode(cursor.remaining(), size), originalSize);
+        return lzDecode(huffmanDecode(payload, size), originalSize);
     }
     }
     throw std::invalid_argument("Unknown compression method");

@@ -114,19 +114,18 @@ Bytes lzDecode(ByteView payload, std::size_t originalSize)
     if (payload.size() < (originalSize + maxMatch - 1) / maxMatch) {
         throw std::runtime_error("LZ77 data is too short for the output size");
     }
-    Cursor cursor(payload);
     Bytes output;
     output.reserve(originalSize);
     while (output.size() < originalSize) {
-        const auto flags = cursor.byte();
+        const auto flags = takeByte(payload);
         unsigned token = 0;
         for (; token < 8 && output.size() < originalSize; ++token) {
             if ((flags & (1u << token)) == 0) {
-                output.push_back(cursor.byte());
+                output.push_back(takeByte(payload));
                 continue;
             }
-            const auto distance = cursor.read<std::uint16_t>();
-            const auto length = cursor.byte() + minMatch;
+            const auto distance = takeLittle<std::uint16_t>(payload);
+            const auto length = takeByte(payload) + minMatch;
             if (distance == 0 || distance > windowSize || distance > output.size()
                 || length > originalSize - output.size()) {
                 throw std::runtime_error("Invalid LZ77 match");
@@ -140,7 +139,7 @@ Bytes lzDecode(ByteView payload, std::size_t originalSize)
             throw std::runtime_error("Nonzero flags after the final LZ77 token");
         }
     }
-    if (!cursor.remaining().empty()) {
+    if (!payload.empty()) {
         throw std::runtime_error("Trailing LZ77 data");
     }
     return output;

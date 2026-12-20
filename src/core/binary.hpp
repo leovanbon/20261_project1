@@ -33,30 +33,20 @@ void appendLittle(Bytes& bytes, Integer value)
     writeLittle(value, [&](Byte byte) { bytes.push_back(byte); });
 }
 
-class Cursor {
-public:
-    explicit Cursor(ByteView bytes) : bytes_(bytes) {}
-
-    Byte byte()
-    {
-        if (bytes_.empty()) {
-            throw std::runtime_error("Unexpected end of compressed data");
-        }
-        const Byte value = bytes_.front();
-        bytes_ = bytes_.subspan(1);
-        return value;
+inline Byte takeByte(ByteView& input)
+{
+    if (input.empty()) {
+        throw std::runtime_error("Unexpected end of compressed data");
     }
+    const Byte value = input.front();
+    input = input.subspan(1);
+    return value;
+}
 
-    template<std::unsigned_integral Integer>
-    Integer read()
-    {
-        return readLittle<Integer>([&] { return byte(); });
-    }
-
-    ByteView remaining() const { return bytes_; }
-
-private:
-    ByteView bytes_;
-};
+template<std::unsigned_integral Integer>
+Integer takeLittle(ByteView& input)
+{
+    return readLittle<Integer>([&] { return takeByte(input); });
+}
 
 } // namespace marc

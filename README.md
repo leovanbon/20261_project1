@@ -31,7 +31,7 @@ With `ABABABAB`, LZ77 emits two literals and a match at distance 2 with length 6
 
 ## Reading the code
 
-Start at `deflateEncode()` in `src/core/compression.cpp`. It passes the output of `lzEncode()` in `lz77.cpp` to `huffmanEncode()` in `huffman.cpp`. The CLI in `src/main.cpp` calls that same pipeline with trace callbacks for `inspect`. Archive I/O is implemented in `src/core/archive.cpp`.
+Start at `deflateEncode()` in `src/core/compression.cpp`. It passes the output of `lzEncode()` in `lz77.cpp` to `huffmanEncode()` in `huffman.cpp`. The CLI in `src/main.cpp` calls that same pipeline with trace callbacks for `inspect`. For archive I/O, follow `openArchive()`, `readEntry()`, and `extractEntries()` in `src/core/archive.cpp`.
 
 ## MARC format version 1
 

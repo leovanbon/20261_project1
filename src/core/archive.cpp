@@ -225,74 +225,78 @@ void createArchive(const fs::path& path, std::span<const Source> sources, const 
     output.publish(target);
 }
 
-Archive::Archive(const fs::path& path) : stream_(openRegularFile(path))
+Archive openArchive(const fs::path& path)
 {
-    stream_.seekg(0, std::ios::end);
-    const auto end = stream_.tellg();
+    auto in = openRegularFile(path);
+    in.seekg(0, std::ios::end);
+    const auto end = in.tellg();
     if (end < 10 || static_cast<std::uint64_t>(end) > maxArchiveSize) {
         throw std::runtime_error("Invalid archive size");
     }
     const auto size = static_cast<std::uint64_t>(end);
-    stream_.seekg(0);
+    in.seekg(0);
     for (auto byte : magic) {
-        if (readField<Byte>(stream_) != byte) {
+        if (readField<Byte>(in) != byte) {
             throw std::runtime_error("This file is not a MARC archive");
         }
     }
-    if (readField<std::uint16_t>(stream_) != version) {
+    if (readField<std::uint16_t>(in) != version) {
         throw std::runtime_error("Unsupported MARC format version");
     }
-    const auto count = readField<std::uint32_t>(stream_);
+    const auto count = readField<std::uint32_t>(in);
     if (count == 0 || count > maxEntries) {
         throw std::runtime_error("Invalid archive file count");
     }
-    entries_.reserve(count);
+    std::vector<Entry> entries;
+    entries.reserve(count);
     std::unordered_set<std::string> names;
     std::uint64_t total = 0;
     for (std::uint32_t i = 0; i < count; ++i) {
-        const auto nameLength = readField<std::uint16_t>(stream_);
+        const auto nameLength = readField<std::uint16_t>(in);
         if (nameLength == 0 || nameLength > maxNameSize) {
             throw std::runtime_error("Invalid archive filename length");
         }
         std::string name(nameLength, '\0');
-        readBytes(stream_, name.data(), name.size());
+        readBytes(in, name.data(), name.size());
         validateName(name);
         if (!names.insert(name).second) {
             throw std::runtime_error("Duplicate filename in archive");
         }
-        Entry entry{std::move(name), readField<std::uint64_t>(stream_), readField<std::uint64_t>(stream_),
-                    static_cast<Method>(readField<Byte>(stream_)), 0};
+        Entry entry{std::move(name), readField<std::uint64_t>(in), readField<std::uint64_t>(in),
+                    static_cast<Method>(readField<Byte>(in)), 0};
         addSize(total, entry.originalSize);
         validateSizes(entry);
-        entry.payloadOffset = static_cast<std::uint64_t>(stream_.tellg());
+        entry.payloadOffset = static_cast<std::uint64_t>(in.tellg());
         if (entry.payloadOffset > size || entry.compressedSize > size - entry.payloadOffset) {
             throw std::runtime_error("Archive payload extends beyond the end of the file");
         }
-        stream_.seekg(static_cast<std::streamoff>(entry.payloadOffset + entry.compressedSize));
-        if (!stream_) {
+        in.seekg(static_cast<std::streamoff>(entry.payloadOffset + entry.compressedSize));
+        if (!in) {
             throw std::runtime_error("Could not skip archive payload");
         }
-        entries_.push_back(std::move(entry));
+        entries.push_back(std::move(entry));
     }
-    if (static_cast<std::uint64_t>(stream_.tellg()) != size) {
+    if (static_cast<std::uint64_t>(in.tellg()) != size) {
         throw std::runtime_error("Unexpected data after the last archive entry");
     }
+    return {std::move(in), std::move(entries)};
 }
 
-Bytes Archive::read(std::size_t index)
+Bytes readEntry(Archive& archive, std::size_t index)
 {
-    const auto& entry = entries_.at(index);
-    stream_.clear();
-    if (!stream_.seekg(static_cast<std::streamoff>(entry.payloadOffset))) {
+    const auto& entry = archive.entries.at(index);
+    auto& in = archive.input;
+    in.clear();
+    if (!in.seekg(static_cast<std::streamoff>(entry.payloadOffset))) {
         throw std::runtime_error("Could not seek to archive entry: " + entry.name);
     }
     Bytes payload(entry.compressedSize);
-    readBytes(stream_, reinterpret_cast<char*>(payload.data()), payload.size());
+    readBytes(in, reinterpret_cast<char*>(payload.data()), payload.size());
     return decode(entry.method, payload, entry.originalSize);
 }
 
-void Archive::extract(std::span<const std::size_t> indices, const fs::path& directory,
-                      const Progress& progress)
+void extractEntries(Archive& archive, std::span<const std::size_t> indices,
+                    const fs::path& directory, const Progress& progress)
 {
     const auto destination = fs::canonical(directory);
     if (!fs::is_directory(destination)) {
@@ -300,19 +304,19 @@ void Archive::extract(std::span<const std::size_t> indices, const fs::path& dire
     }
     std::unordered_set<std::size_t> requested;
     for (const auto index : indices) {
-        requireUnused(destination / entries_.at(index).name);
+        requireUnused(destination / archive.entries.at(index).name);
         if (!requested.insert(index).second) {
             throw std::runtime_error("An archive entry can only be extracted once per operation");
         }
     }
     for (std::size_t i = 0; i < indices.size(); ++i) {
         const auto index = indices[i];
-        const auto& entry = entries_[index];
+        const auto& entry = archive.entries[index];
         if (progress) {
             progress(i, indices.size());
         }
         try {
-            const auto bytes = read(index);
+            const auto bytes = readEntry(archive, index);
             StagedFile file(destination);
             writeBytes(file.stream(), bytes);
             file.publish(destination / entry.name);

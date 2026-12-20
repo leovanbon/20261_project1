@@ -36,10 +36,10 @@ void create(const char* path, Arguments files)
 
 void list(const char* path)
 {
-    const Archive archive(path);
+    const auto archive = openArchive(path);
     std::cout << "Name\tOriginal bytes\tPacked bytes\tRatio\tSaved\tMethod\n";
     std::cout << std::fixed << std::setprecision(1);
-    for (const auto& entry : archive.entries()) {
+    for (const auto& entry : archive.entries) {
         std::cout << entry.name << '\t' << entry.originalSize << '\t' << entry.compressedSize
                   << '\t';
         if (entry.originalSize == 0) {
@@ -55,8 +55,8 @@ void list(const char* path)
 void extract(const char* path, const char* directory, Arguments names)
 {
     const auto start = Clock::now();
-    Archive archive(path);
-    const auto entries = archive.entries();
+    auto archive = openArchive(path);
+    const auto& entries = archive.entries;
     std::vector<std::size_t> indices;
     if (names.empty()) {
         indices.resize(entries.size());
@@ -70,7 +70,7 @@ void extract(const char* path, const char* directory, Arguments names)
             indices.push_back(static_cast<std::size_t>(entry - entries.begin()));
         }
     }
-    archive.extract(indices, directory);
+    extractEntries(archive, indices, directory);
     const auto elapsed = std::chrono::duration<double, std::milli>(Clock::now() - start);
     std::clog << "Extracted " << indices.size() << " entries in " << elapsed.count() << " ms\n";
 }

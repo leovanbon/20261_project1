@@ -27,6 +27,11 @@ struct Entry {
     std::uint64_t payloadOffset;
 };
 
+struct Archive {
+    std::ifstream input;
+    const std::vector<Entry> entries;
+};
+
 using Progress = std::function<void(std::size_t index, std::size_t total)>;
 
 Source describeSource(const std::filesystem::path& path);
@@ -34,18 +39,9 @@ Bytes readSample(const std::filesystem::path& path, std::size_t limit);
 void createArchive(const std::filesystem::path& path,
                    std::span<const Source> sources, const Progress& progress = {});
 
-class Archive {
-public:
-    explicit Archive(const std::filesystem::path& path);
-
-    std::span<const Entry> entries() const { return entries_; }
-    Bytes read(std::size_t index);
-    void extract(std::span<const std::size_t> indices, const std::filesystem::path& directory,
-                 const Progress& progress = {});
-
-private:
-    std::ifstream stream_;
-    std::vector<Entry> entries_;
-};
+Archive openArchive(const std::filesystem::path& path);
+Bytes readEntry(Archive& archive, std::size_t index);
+void extractEntries(Archive& archive, std::span<const std::size_t> indices,
+                    const std::filesystem::path& directory, const Progress& progress = {});
 
 } // namespace marc
