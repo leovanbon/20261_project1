@@ -2,33 +2,32 @@
 
 #include "core/compression.hpp"
 
-#include <concepts>
 #include <stdexcept>
 
 namespace marc {
 
-template<std::unsigned_integral Integer, class Put>
-void writeLittle(Integer value, Put put)
+template<class T, class Put>
+void writeLittle(T value, Put put)
 {
-    static_assert(sizeof(Integer) <= sizeof(std::uint64_t));
-    for (std::size_t i = 0; i < sizeof(Integer); ++i) {
+    static_assert(sizeof(T) <= sizeof(std::uint64_t));
+    for (std::size_t i = 0; i < sizeof(T); ++i) {
         put(static_cast<Byte>(static_cast<std::uint64_t>(value) >> (8 * i)));
     }
 }
 
-template<std::unsigned_integral Integer, class Get>
-Integer readLittle(Get get)
+template<class T, class Get>
+T readLittle(Get get)
 {
-    static_assert(sizeof(Integer) <= sizeof(std::uint64_t));
+    static_assert(sizeof(T) <= sizeof(std::uint64_t));
     std::uint64_t value = 0;
-    for (std::size_t i = 0; i < sizeof(Integer); ++i) {
+    for (std::size_t i = 0; i < sizeof(T); ++i) {
         value |= static_cast<std::uint64_t>(get()) << (8 * i);
     }
-    return static_cast<Integer>(value);
+    return static_cast<T>(value);
 }
 
-template<std::unsigned_integral Integer>
-void appendLittle(Bytes& bytes, Integer value)
+template<class T>
+void appendLittle(Bytes& bytes, T value)
 {
     writeLittle(value, [&](Byte byte) { bytes.push_back(byte); });
 }
@@ -43,10 +42,10 @@ inline Byte takeByte(ByteView& input)
     return value;
 }
 
-template<std::unsigned_integral Integer>
-Integer takeLittle(ByteView& input)
+template<class T>
+T takeLittle(ByteView& input)
 {
-    return readLittle<Integer>([&] { return takeByte(input); });
+    return readLittle<T>([&] { return takeByte(input); });
 }
 
 } // namespace marc

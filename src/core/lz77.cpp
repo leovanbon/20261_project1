@@ -1,148 +1,128 @@
 #include "core/binary.hpp"
 
 #include <algorithm>
+using namespace std;
 
 namespace marc {
 namespace {
 
-constexpr std::size_t bucketCount = 32768;
-constexpr std::size_t maxChainLength = 64;
-constexpr std::size_t noPosition = static_cast<std::size_t>(-1);
+constexpr size_t BUCKETS = 32768, MAX_CHAIN = 64, NONE = (size_t)-1;
 
-std::size_t hashAt(ByteView input, std::size_t position)
+size_t hashAt(ByteView s, size_t p)
 {
-    return ((input[position] * 251u + input[position + 1]) * 251u + input[position + 2])
-           % bucketCount;
+    return ((s[p] * 251u + s[p + 1]) * 251u + s[p + 2]) % BUCKETS;
 }
 
 } // namespace
 
-Bytes lzEncode(ByteView input, const LzTrace& trace)
+Bytes lzEncode(ByteView in, const LzTrace& trace)
 {
-    if (input.size() > maxFileSize) {
-        throw std::runtime_error("LZ77 input exceeds the size limit");
+    if (in.size() > maxFileSize) throw runtime_error("LZ77 input exceeds the size limit");
+    size_t n = in.size();
+    vector<size_t> head, prev;
+    if (n >= minMatch) {
+        head.assign(BUCKETS, NONE);
+        prev.assign(windowSize, NONE);
     }
-    // head holds the latest position in each bucket. previous links positions
-    // in the same bucket using a ring the size of the sliding window.
-    std::vector<std::size_t> head;
-    std::vector<std::size_t> previous;
-    if (input.size() >= minMatch) {
-        head.assign(bucketCount, noPosition);
-        previous.assign(windowSize, noPosition);
-    }
-    MatchStats totals;
-    Bytes payload;
-    std::size_t flagOffset = 0;
-    unsigned tokenIndex = 0;
-    for (std::size_t position = 0; position < input.size();) {
-        const auto available = std::min(maxMatch, input.size() - position);
-        const auto first = position - std::min(position, windowSize);
-        std::optional<std::size_t> bucket;
-        std::size_t candidate = noPosition;
-        if (available >= minMatch) {
-            bucket = hashAt(input, position);
-            candidate = head[*bucket];
+    MatchStats st{};
+    Bytes out;
+    size_t flag = 0;
+    unsigned bit = 0;
+
+    for (size_t p = 0; p < n;) {
+        size_t avail = min(maxMatch, n - p);
+        size_t first = p > windowSize ? p - windowSize : 0;
+        optional<size_t> bucket;
+        size_t cand = NONE;
+        if (avail >= minMatch) {
+            bucket = hashAt(in, p);
+            cand = head[*bucket];
         }
+
         Token best{};
         if (trace) {
-            std::vector<std::size_t> positions;
-            for (auto current = candidate; current != noPosition && current >= first;
-                 current = previous[current % windowSize]) {
-                positions.push_back(current);
+            vector<size_t> chain;
+            for (size_t c = cand; c != NONE && c >= first; c = prev[c % windowSize]) {
+                chain.push_back(c);
             }
-            trace({LzEvent::Kind::search, position, bucket, {}, 0, best, {}, totals, positions, {}});
+            trace({LzEvent::Kind::search, p, bucket, {}, 0, best, {}, st, chain, {}});
         }
-        for (std::size_t visited = 0;
-             candidate != noPosition && candidate >= first && visited < maxChainLength;
-             ++visited) {
-            std::size_t length = 0;
-            // Reading through the current position allows self-overlapping matches.
-            while (length < available && input[candidate + length] == input[position + length]) {
-                ++length;
-            }
-            if (length >= minMatch && length > best.length) {
-                best = {0, static_cast<std::uint16_t>(position - candidate),
-                        static_cast<std::uint16_t>(length)};
+
+        for (size_t k = 0; cand != NONE && cand >= first && k < MAX_CHAIN; ++k) {
+            size_t len = 0;
+            while (len < avail && in[cand + len] == in[p + len]) ++len;
+            if (len >= minMatch && len > best.length) {
+                best = {0, (uint16_t)(p - cand), (uint16_t)len};
             }
             if (trace) {
-                ++totals.candidates;
-                totals.comparisons += length + (length < available);
-                trace({LzEvent::Kind::candidate, position, bucket, candidate, length, best, {}, totals, {}, {}});
+                ++st.candidates;
+                st.comparisons += len + (len < avail);
+                trace({LzEvent::Kind::candidate, p, bucket, cand, len, best, {}, st, {}, {}});
             }
-            if (length == available || candidate == first) {
-                break;
-            }
-            candidate = previous[candidate % windowSize];
+            if (len == avail || cand == first) break;
+            cand = prev[cand % windowSize];
         }
 
-        if (tokenIndex == 0) {
-            flagOffset = payload.size();
-            payload.push_back(0);
+        if (bit == 0) {
+            flag = out.size();
+            out.push_back(0);
         }
-        Token output = best;
-        if (best.distance != 0) {
-            payload[flagOffset] |= static_cast<Byte>(1u << tokenIndex);
-            appendLittle(payload, best.distance);
-            payload.push_back(static_cast<Byte>(best.length - minMatch));
+        Token tok = best;
+        if (best.distance) {
+            out[flag] |= Byte(1u << bit);
+            appendLittle(out, best.distance);
+            out.push_back(Byte(best.length - minMatch));
         } else {
-            output.literal = input[position];
-            payload.push_back(output.literal);
+            tok.literal = in[p];
+            out.push_back(tok.literal);
         }
-        tokenIndex = (tokenIndex + 1) % 8;
-        if (trace) {
-            trace({LzEvent::Kind::token, position, bucket, {}, 0, best, output, totals, {}, {}});
+        bit = (bit + 1) % 8;
+        if (trace) trace({LzEvent::Kind::token, p, bucket, {}, 0, best, tok, st, {}, {}});
+
+        size_t next = p + max<size_t>(1, best.length);
+        for (size_t i = p; i < next && n - i >= minMatch; ++i) {
+            size_t h = hashAt(in, i);
+            prev[i % windowSize] = head[h];
+            head[h] = i;
         }
-        const auto next = position + std::max<std::size_t>(1, best.length);
-        for (std::size_t i = position; i < next && input.size() - i >= minMatch; ++i) {
-            const auto key = hashAt(input, i);
-            previous[i % windowSize] = head[key];
-            head[key] = i;
-        }
-        position = next;
+        p = next;
     }
-    if (trace) {
-        trace({LzEvent::Kind::finish, input.size(), {}, {}, 0, {}, {}, totals, {}, payload});
-    }
-    return payload;
+
+    if (trace) trace({LzEvent::Kind::finish, n, {}, {}, 0, {}, {}, st, {}, out});
+    return out;
 }
 
-Bytes lzDecode(ByteView payload, std::size_t originalSize)
+Bytes lzDecode(ByteView in, size_t originalSize)
 {
-    if (originalSize > maxFileSize) {
-        throw std::runtime_error("LZ77 output exceeds the size limit");
+    if (originalSize > maxFileSize) throw runtime_error("LZ77 output exceeds the size limit");
+    if (in.size() < (originalSize + maxMatch - 1) / maxMatch) {
+        throw runtime_error("LZ77 data is too short for the output size");
     }
-    if (payload.size() < (originalSize + maxMatch - 1) / maxMatch) {
-        throw std::runtime_error("LZ77 data is too short for the output size");
-    }
-    Bytes output;
-    output.reserve(originalSize);
-    while (output.size() < originalSize) {
-        const auto flags = takeByte(payload);
-        unsigned token = 0;
-        for (; token < 8 && output.size() < originalSize; ++token) {
-            if ((flags & (1u << token)) == 0) {
-                output.push_back(takeByte(payload));
+    Bytes out;
+    out.reserve(originalSize);
+    while (out.size() < originalSize) {
+        Byte flags = takeByte(in);
+        unsigned k = 0;
+        for (; k < 8 && out.size() < originalSize; ++k) {
+            if (!(flags & (1u << k))) {
+                out.push_back(takeByte(in));
                 continue;
             }
-            const auto distance = takeLittle<std::uint16_t>(payload);
-            const auto length = takeByte(payload) + minMatch;
-            if (distance == 0 || distance > windowSize || distance > output.size()
-                || length > originalSize - output.size()) {
-                throw std::runtime_error("Invalid LZ77 match");
+            auto dist = takeLittle<uint16_t>(in);
+            auto len = takeByte(in) + minMatch;
+            if (!dist || dist > windowSize || dist > out.size()
+                || len > originalSize - out.size()) {
+                throw runtime_error("Invalid LZ77 match");
             }
-            for (std::size_t i = 0; i < length; ++i) {
-                const Byte byte = output[output.size() - distance];
-                output.push_back(byte);
+            for (size_t i = 0; i < len; ++i) {
+                Byte b = out[out.size() - dist];
+                out.push_back(b);
             }
         }
-        if ((flags >> token) != 0) {
-            throw std::runtime_error("Nonzero flags after the final LZ77 token");
-        }
+        if (flags >> k) throw runtime_error("Nonzero flags after the final LZ77 token");
     }
-    if (!payload.empty()) {
-        throw std::runtime_error("Trailing LZ77 data");
-    }
-    return output;
+    if (!in.empty()) throw runtime_error("Trailing LZ77 data");
+    return out;
 }
 
 } // namespace marc

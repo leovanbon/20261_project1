@@ -6,15 +6,15 @@
 #include <iostream>
 #include <numeric>
 #include <stdexcept>
+using namespace std;
 
 namespace {
 
 using namespace marc;
-using Arguments = std::span<char* const>;
-using Clock = std::chrono::steady_clock;
-constexpr std::size_t sampleLimit = 64;
+using Clock = chrono::steady_clock;
+constexpr size_t SAMPLE_LIMIT = 64;
 
-constexpr std::string_view usage =
+constexpr string_view USAGE =
     "Usage\n"
     "  marc create ARCHIVE FILE...\n"
     "  marc list ARCHIVE\n"
@@ -22,130 +22,120 @@ constexpr std::string_view usage =
     "  marc inspect FILE\n"
     "  marc inspect --text TEXT\n";
 
-void create(const char* path, Arguments files)
+double elapsedMs(Clock::time_point start)
 {
-    const auto start = Clock::now();
-    std::vector<Source> sources;
-    for (const char* file : files) {
-        sources.push_back(describeSource(file));
-    }
+    return chrono::duration<double, milli>(Clock::now() - start).count();
+}
+
+void create(const char* path, span<char* const> files)
+{
+    auto start = Clock::now();
+    vector<Source> sources;
+    for (const char* file : files) sources.push_back(describeSource(file));
     createArchive(path, sources);
-    const auto elapsed = std::chrono::duration<double, std::milli>(Clock::now() - start);
-    std::clog << "Created archive in " << elapsed.count() << " ms\n";
+    clog << "Created archive in " << elapsedMs(start) << " ms\n";
 }
 
 void list(const char* path)
 {
-    const auto archive = openArchive(path);
-    std::cout << "Name\tOriginal bytes\tPacked bytes\tRatio\tSaved\tMethod\n";
-    std::cout << std::fixed << std::setprecision(1);
-    for (const auto& entry : archive.entries) {
-        std::cout << entry.name << '\t' << entry.originalSize << '\t' << entry.compressedSize
-                  << '\t';
-        if (entry.originalSize == 0) {
-            std::cout << "n/a\t0.0%";
+    auto archive = openArchive(path);
+    cout << "Name\tOriginal bytes\tPacked bytes\tRatio\tSaved\tMethod\n";
+    cout << fixed << setprecision(1);
+    for (const auto& e : archive.entries) {
+        cout << e.name << '\t' << e.originalSize << '\t' << e.compressedSize << '\t';
+        if (e.originalSize == 0) {
+            cout << "n/a\t0.0%";
         } else {
-            const double ratio = 100.0 * entry.compressedSize / entry.originalSize;
-            std::cout << ratio << "%\t" << 100.0 - ratio << '%';
+            double ratio = 100.0 * e.compressedSize / e.originalSize;
+            cout << ratio << "%\t" << 100.0 - ratio << '%';
         }
-        std::cout << '\t' << methodName(entry.method) << '\n';
+        cout << '\t' << methodName(e.method) << '\n';
     }
 }
 
-void extract(const char* path, const char* directory, Arguments names)
+void extract(const char* path, const char* dir, span<char* const> names)
 {
-    const auto start = Clock::now();
+    auto start = Clock::now();
     auto archive = openArchive(path);
     const auto& entries = archive.entries;
-    std::vector<std::size_t> indices;
+    vector<size_t> indices;
     if (names.empty()) {
         indices.resize(entries.size());
-        std::iota(indices.begin(), indices.end(), 0);
+        iota(indices.begin(), indices.end(), 0);
     } else {
         for (const char* name : names) {
-            const auto entry = std::ranges::find(entries, std::string_view(name), &Entry::name);
-            if (entry == entries.end()) {
-                throw std::runtime_error("No such archive entry: " + std::string(name));
-            }
-            indices.push_back(static_cast<std::size_t>(entry - entries.begin()));
+            auto e = ranges::find(entries, string_view(name), &Entry::name);
+            if (e == entries.end()) throw runtime_error("No such archive entry: " + string(name));
+            indices.push_back((size_t)(e - entries.begin()));
         }
     }
-    extractEntries(archive, indices, directory);
-    const auto elapsed = std::chrono::duration<double, std::milli>(Clock::now() - start);
-    std::clog << "Extracted " << indices.size() << " entries in " << elapsed.count() << " ms\n";
+    extractEntries(archive, indices, dir);
+    clog << "Extracted " << indices.size() << " entries in " << elapsedMs(start) << " ms\n";
 }
 
-void printHex(Byte byte)
+void printHex(Byte b)
 {
-    constexpr std::string_view digits = "0123456789ABCDEF";
-    std::cout << digits[byte >> 4] << digits[byte & 15];
+    constexpr string_view digits = "0123456789ABCDEF";
+    cout << digits[b >> 4] << digits[b & 15];
 }
 
 void inspect(ByteView sample)
 {
-    std::cout << "LZ77 tokens for " << sample.size() << " input bytes\n";
-    const auto lzTrace = [](const LzEvent& event) {
-        if (event.kind == LzEvent::Kind::token) {
-            const auto& token = event.output;
-            std::cout << "  " << event.position << "  ";
-            if (token.distance == 0) {
-                std::cout << "literal ";
-                printHex(token.literal);
+    cout << "LZ77 tokens for " << sample.size() << " input bytes\n";
+    auto lzTrace = [](const LzEvent& e) {
+        if (e.kind == LzEvent::Kind::token) {
+            const auto& t = e.output;
+            cout << "  " << e.position << "  ";
+            if (t.distance == 0) {
+                cout << "literal ";
+                printHex(t.literal);
             } else {
-                std::cout << "match distance=" << token.distance << " length=" << token.length;
+                cout << "match distance=" << t.distance << " length=" << t.length;
             }
-            std::cout << '\n';
-        } else if (event.kind == LzEvent::Kind::finish) {
-            std::cout << "LZ77 examined " << event.stats.candidates << " candidates and made "
-                      << event.stats.comparisons << " byte comparisons\n";
-            std::cout << "Huffman input (" << event.serialized.size() << " bytes)";
-            for (auto byte : event.serialized) {
-                std::cout << ' ';
-                printHex(byte);
+            cout << '\n';
+        } else if (e.kind == LzEvent::Kind::finish) {
+            cout << "LZ77 examined " << e.stats.candidates << " candidates and made "
+                 << e.stats.comparisons << " byte comparisons\n";
+            cout << "Huffman input (" << e.serialized.size() << " bytes)";
+            for (auto b : e.serialized) {
+                cout << ' ';
+                printHex(b);
             }
-            std::cout << '\n';
+            cout << '\n';
         }
     };
-    const auto huffmanTrace = [](const HuffmanEvent& event) {
-        if (event.kind != HuffmanEvent::Kind::finish) {
-            return;
+    auto huffmanTrace = [](const HuffmanEvent& e) {
+        if (e.kind != HuffmanEvent::Kind::finish) return;
+        cout << "Huffman codes\n";
+        for (const auto& node : e.nodes) {
+            if (node.symbol < 0) break;
+            printHex((Byte)node.symbol);
+            cout << "  count=" << node.weight << "  code=";
+            for (auto bit : e.codes[node.symbol]) cout << (int)bit;
+            cout << '\n';
         }
-        std::cout << "Huffman codes\n";
-        for (const auto& node : event.nodes) {
-            if (node.symbol < 0) {
-                break;
-            }
-            printHex(static_cast<Byte>(node.symbol));
-            std::cout << "  count=" << node.weight << "  code=";
-            for (auto bit : event.codes[node.symbol]) {
-                std::cout << static_cast<int>(bit);
-            }
-            std::cout << '\n';
+        cout << "Huffman bitstream (" << e.bitCount << " bits)";
+        for (size_t i = 0; i < e.bitCount; ++i) {
+            if (i % 8 == 0) cout << ' ';
+            cout << ((e.bits[i / 8] >> (7 - i % 8)) & 1);
         }
-        std::cout << "Huffman bitstream (" << event.bitCount << " bits)";
-        for (std::size_t i = 0; i < event.bitCount; ++i) {
-            if (i % 8 == 0) {
-                std::cout << ' ';
-            }
-            std::cout << ((event.bits[i / 8] >> (7 - i % 8)) & 1);
-        }
-        std::cout << '\n';
+        cout << '\n';
     };
-    const auto payload = deflateEncode(sample, lzTrace, huffmanTrace);
-    std::cout << "DEFLATE-style payload including metadata: " << payload.size() << " bytes\n";
+    auto payload = deflateEncode(sample, lzTrace, huffmanTrace);
+    cout << "DEFLATE-style payload including metadata: " << payload.size() << " bytes\n";
 }
 
 } // namespace
 
 int main(int argc, char* argv[])
 {
-    if (argc <= 1 || (argc == 2 && std::string_view(argv[1]) == "--help")) {
-        std::cout << usage;
+    if (argc <= 1 || (argc == 2 && string_view(argv[1]) == "--help")) {
+        cout << USAGE;
         return 0;
     }
 
-    const std::string_view command(argv[1]);
-    const Arguments args(argv + 2, static_cast<std::size_t>(argc - 2));
+    string_view command = argv[1];
+    span<char* const> args(argv + 2, (size_t)(argc - 2));
     try {
         if (command == "create" && args.size() >= 2) {
             create(args[0], args.subspan(1));
@@ -153,17 +143,19 @@ int main(int argc, char* argv[])
             list(args[0]);
         } else if (command == "extract" && args.size() >= 2) {
             extract(args[0], args[1], args.subspan(2));
-        } else if (command == "inspect" && args.size() == 1 && std::string_view(args[0]) != "--text") {
-            inspect(readSample(args[0], sampleLimit));
-        } else if (command == "inspect" && args.size() == 2 && std::string_view(args[0]) == "--text") {
-            const auto text = std::string_view(args[1]).substr(0, sampleLimit);
-            inspect({reinterpret_cast<const Byte*>(text.data()), text.size()});
+        } else if (command == "inspect" && args.size() == 1
+                   && string_view(args[0]) != "--text") {
+            inspect(readSample(args[0], SAMPLE_LIMIT));
+        } else if (command == "inspect" && args.size() == 2
+                   && string_view(args[0]) == "--text") {
+            auto text = string_view(args[1]).substr(0, SAMPLE_LIMIT);
+            inspect({(const Byte*)text.data(), text.size()});
         } else {
-            std::cerr << usage;
+            cerr << USAGE;
             return 2;
         }
-    } catch (const std::exception& error) {
-        std::cerr << "marc: " << error.what() << '\n';
+    } catch (const exception& error) {
+        cerr << "marc: " << error.what() << '\n';
         return 1;
     }
 }
