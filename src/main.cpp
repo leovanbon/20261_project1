@@ -12,15 +12,12 @@ namespace {
 using namespace marc;
 using Arguments = std::span<char* const>;
 using Clock = std::chrono::steady_clock;
-constexpr std::size_t sampleLimit = 64;
 
 constexpr std::string_view usage =
     "Usage\n"
     "  marc create ARCHIVE FILE...\n"
     "  marc list ARCHIVE\n"
-    "  marc extract ARCHIVE DIRECTORY [NAME...]\n"
-    "  marc inspect FILE\n"
-    "  marc inspect --text TEXT\n";
+    "  marc extract ARCHIVE DIRECTORY [NAME...]\n";
 
 void create(const char* path, Arguments files)
 {
@@ -75,66 +72,6 @@ void extract(const char* path, const char* directory, Arguments names)
     std::clog << "Extracted " << indices.size() << " entries in " << elapsed.count() << " ms\n";
 }
 
-void printHex(Byte byte)
-{
-    constexpr std::string_view digits = "0123456789ABCDEF";
-    std::cout << digits[byte >> 4] << digits[byte & 15];
-}
-
-void inspect(ByteView sample)
-{
-    std::cout << "LZ77 tokens for " << sample.size() << " input bytes\n";
-    const auto lzTrace = [](const LzEvent& event) {
-        if (event.kind == LzEvent::Kind::token) {
-            const auto& token = event.output;
-            std::cout << "  " << event.position << "  ";
-            if (token.distance == 0) {
-                std::cout << "literal ";
-                printHex(token.literal);
-            } else {
-                std::cout << "match distance=" << token.distance << " length=" << token.length;
-            }
-            std::cout << '\n';
-        } else if (event.kind == LzEvent::Kind::finish) {
-            std::cout << "LZ77 examined " << event.stats.candidates << " candidates and made "
-                      << event.stats.comparisons << " byte comparisons\n";
-            std::cout << "Huffman input (" << event.serialized.size() << " bytes)";
-            for (auto byte : event.serialized) {
-                std::cout << ' ';
-                printHex(byte);
-            }
-            std::cout << '\n';
-        }
-    };
-    const auto huffmanTrace = [](const HuffmanEvent& event) {
-        if (event.kind != HuffmanEvent::Kind::finish) {
-            return;
-        }
-        std::cout << "Huffman codes\n";
-        for (const auto& node : event.nodes) {
-            if (node.symbol < 0) {
-                break;
-            }
-            printHex(static_cast<Byte>(node.symbol));
-            std::cout << "  count=" << node.weight << "  code=";
-            for (auto bit : event.codes[node.symbol]) {
-                std::cout << static_cast<int>(bit);
-            }
-            std::cout << '\n';
-        }
-        std::cout << "Huffman bitstream (" << event.bitCount << " bits)";
-        for (std::size_t i = 0; i < event.bitCount; ++i) {
-            if (i % 8 == 0) {
-                std::cout << ' ';
-            }
-            std::cout << ((event.bits[i / 8] >> (7 - i % 8)) & 1);
-        }
-        std::cout << '\n';
-    };
-    const auto payload = deflateEncode(sample, lzTrace, huffmanTrace);
-    std::cout << "DEFLATE-style payload including metadata: " << payload.size() << " bytes\n";
-}
-
 } // namespace
 
 int main(int argc, char* argv[])
@@ -153,11 +90,6 @@ int main(int argc, char* argv[])
             list(args[0]);
         } else if (command == "extract" && args.size() >= 2) {
             extract(args[0], args[1], args.subspan(2));
-        } else if (command == "inspect" && args.size() == 1 && std::string_view(args[0]) != "--text") {
-            inspect(readSample(args[0], sampleLimit));
-        } else if (command == "inspect" && args.size() == 2 && std::string_view(args[0]) == "--text") {
-            const auto text = std::string_view(args[1]).substr(0, sampleLimit);
-            inspect({reinterpret_cast<const Byte*>(text.data()), text.size()});
         } else {
             std::cerr << usage;
             return 2;

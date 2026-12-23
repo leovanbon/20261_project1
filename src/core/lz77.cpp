@@ -9,6 +9,13 @@ constexpr std::size_t bucketCount = 32768;
 constexpr std::size_t maxChainLength = 64;
 constexpr std::size_t noPosition = static_cast<std::size_t>(-1);
 
+struct Token {
+    // A zero distance denotes a literal.
+    Byte literal = 0;
+    std::uint16_t distance = 0;
+    std::uint16_t length = 0;
+};
+
 std::size_t hashAt(ByteView input, std::size_t position)
 {
     return ((input[position] * 251u + input[position + 1]) * 251u + input[position + 2])
@@ -17,7 +24,7 @@ std::size_t hashAt(ByteView input, std::size_t position)
 
 } // namespace
 
-Bytes lzEncode(ByteView input, const LzTrace& trace)
+Bytes lzEncode(ByteView input)
 {
     if (input.size() > maxFileSize) {
         throw std::runtime_error("LZ77 input exceeds the size limit");
@@ -26,32 +33,30 @@ Bytes lzEncode(ByteView input, const LzTrace& trace)
     // in the same bucket using a ring the size of the sliding window.
     std::vector<std::size_t> head;
     std::vector<std::size_t> previous;
+
+    // head[hash("abc")] -> position 12
+    // previous[12 % 32768] -> position 7
+    // previous[7 % 32768] -> position 0
+    // previous[0 % 32768] -> noPosition
+
     if (input.size() >= minMatch) {
         head.assign(bucketCount, noPosition);
         previous.assign(windowSize, noPosition);
     }
-    MatchStats totals;
     Bytes payload;
-    std::size_t flagOffset = 0;
-    unsigned tokenIndex = 0;
-    for (std::size_t position = 0; position < input.size();) {
-        const auto available = std::min(maxMatch, input.size() - position);
+    std::size_t flagOffset = 0; // current group's flags byte
+    unsigned tokenIndex = 0; // token index inside the current group
+
+    for (std::size_t position = 0; position < input.size();) { //manually advanced
+
+        const auto available = std::min(maxMatch, input.size() - position); //how many remain, capped at the maximum match length
+
         const auto first = position - std::min(position, windowSize);
-        std::optional<std::size_t> bucket;
         std::size_t candidate = noPosition;
         if (available >= minMatch) {
-            bucket = hashAt(input, position);
-            candidate = head[*bucket];
+            candidate = head[hashAt(input, position)];
         }
         Token best{};
-        if (trace) {
-            std::vector<std::size_t> positions;
-            for (auto current = candidate; current != noPosition && current >= first;
-                 current = previous[current % windowSize]) {
-                positions.push_back(current);
-            }
-            trace({LzEvent::Kind::search, position, bucket, {}, 0, best, {}, totals, positions, {}});
-        }
         for (std::size_t visited = 0;
              candidate != noPosition && candidate >= first && visited < maxChainLength;
              ++visited) {
@@ -64,11 +69,6 @@ Bytes lzEncode(ByteView input, const LzTrace& trace)
                 best = {0, static_cast<std::uint16_t>(position - candidate),
                         static_cast<std::uint16_t>(length)};
             }
-            if (trace) {
-                ++totals.candidates;
-                totals.comparisons += length + (length < available);
-                trace({LzEvent::Kind::candidate, position, bucket, candidate, length, best, {}, totals, {}, {}});
-            }
             if (length == available || candidate == first) {
                 break;
             }
@@ -79,19 +79,14 @@ Bytes lzEncode(ByteView input, const LzTrace& trace)
             flagOffset = payload.size();
             payload.push_back(0);
         }
-        Token output = best;
         if (best.distance != 0) {
             payload[flagOffset] |= static_cast<Byte>(1u << tokenIndex);
             appendLittle(payload, best.distance);
             payload.push_back(static_cast<Byte>(best.length - minMatch));
         } else {
-            output.literal = input[position];
-            payload.push_back(output.literal);
+            payload.push_back(input[position]);
         }
         tokenIndex = (tokenIndex + 1) % 8;
-        if (trace) {
-            trace({LzEvent::Kind::token, position, bucket, {}, 0, best, output, totals, {}, {}});
-        }
         const auto next = position + std::max<std::size_t>(1, best.length);
         for (std::size_t i = position; i < next && input.size() - i >= minMatch; ++i) {
             const auto key = hashAt(input, i);
@@ -99,9 +94,6 @@ Bytes lzEncode(ByteView input, const LzTrace& trace)
             head[key] = i;
         }
         position = next;
-    }
-    if (trace) {
-        trace({LzEvent::Kind::finish, input.size(), {}, {}, 0, {}, {}, totals, {}, payload});
     }
     return payload;
 }

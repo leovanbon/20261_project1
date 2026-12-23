@@ -13,10 +13,10 @@ std::string_view methodName(Method method)
     throw std::invalid_argument("Unknown compression method");
 }
 
-Bytes deflateEncode(ByteView input, const LzTrace& lzTrace, const HuffmanTrace& huffmanTrace)
+Bytes deflateEncode(ByteView input)
 {
-    const auto tokens = lzEncode(input, lzTrace);
-    const auto coded = huffmanEncode(tokens, huffmanTrace);
+    const auto tokens = lzEncode(input);
+    const auto coded = huffmanEncode(tokens);
     Bytes payload;
     payload.reserve(sizeof(std::uint32_t) + coded.size());
     appendLittle(payload, static_cast<std::uint32_t>(tokens.size()));

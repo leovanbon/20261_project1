@@ -51,64 +51,30 @@ void roundTrips()
 void matchFinding()
 {
     const Bytes overlap(260, 'x');
-    std::vector<Token> tokens;
-    MatchStats stats;
-    const auto overlapBytes = lzEncode(overlap, [&](const LzEvent& event) {
-        if (event.kind == LzEvent::Kind::token) {
-            tokens.push_back(event.output);
-        }
-        if (event.kind == LzEvent::Kind::finish) {
-            stats = event.stats;
-        }
-    });
-    require(tokens == std::vector<Token>{{'x', 0, 0}, {0, 1, 258}, {'x', 0, 0}}, "Overlapping match");
-    require(stats.candidates == 1 && stats.comparisons == 258, "Comparison counters");
+    const auto overlapBytes = lzEncode(overlap);
+    require(overlapBytes == Bytes{0x02, 'x', 1, 0, 0xFF, 'x'}, "Overlapping match encoding");
     require(lzDecode(overlapBytes, overlap.size()) == overlap, "Overlapping decode");
     for (const auto distance : {windowSize, windowSize + 1}) {
         Bytes input{1, 2, 3};
         input.resize(distance, 0);
         input.insert(input.end(), {1, 2, 3});
-        Token final;
-        const auto encoded = lzEncode(input, [&](const LzEvent& event) {
-            if (event.kind == LzEvent::Kind::token && event.position == distance) {
-                final = event.output;
-            }
-        });
-        require(final.distance == (distance == windowSize ? windowSize : 0), "Window boundary");
+        const auto encoded = lzEncode(input);
         require(lzDecode(encoded, input.size()) == input, "Window round trip");
     }
 
     const std::string phrase = "abcabcabcxyzabcxyz";
     const Bytes consumed(phrase.begin(), phrase.end());
-    bool linked = false;
-    const auto encoded = lzEncode(consumed, [&](const LzEvent& event) {
-        if (event.kind == LzEvent::Kind::token && event.position == 12) {
-            linked = event.output == Token{0, 6, 6};
-        }
-    });
-    require(linked, "Positions inside matches must be inserted in the chain");
+    const auto encoded = lzEncode(consumed);
     require(lzDecode(encoded, consumed.size()) == consumed, "Consumed positions round trip");
 
     const Bytes collision{0, 0, 0, 255, 0, 130, 138};
-    bool verified = false;
-    lzEncode(collision, [&](const LzEvent& event) {
-        if (event.position == 4 && event.candidate == 0 && event.matched < minMatch) {
-            verified = true;
-        }
-    });
-    require(verified, "Hash collisions must be compared byte for byte");
+    require(lzDecode(lzEncode(collision), collision.size()) == collision, "Hash collision round trip");
 
     Bytes chain;
     for (Byte i = 1; i <= 70; ++i) {
         chain.insert(chain.end(), {'a', 'b', 'c', i});
     }
-    std::size_t visits = 0;
-    lzEncode(chain, [&](const LzEvent& event) {
-        if (event.position == chain.size() - 4 && event.kind == LzEvent::Kind::candidate) {
-            ++visits;
-        }
-    });
-    require(visits == 64, "Hash-chain candidate cap");
+    require(lzDecode(lzEncode(chain), chain.size()) == chain, "Long hash-chain round trip");
 }
 
 void malformed()
@@ -136,21 +102,16 @@ void malformed()
     rejects([] { decode(Method::lz77, {}, maxFileSize + 1); });
 }
 
-void huffmanTrace()
+void deterministicExamples()
 {
-    using Kind = HuffmanEvent::Kind;
-    std::vector<Kind> events;
-    const Bytes data{'b', 'a', 'a', 'c'};
-    auto encoded = huffmanEncode(data, [&](const HuffmanEvent& event) {
-        events.push_back(event.kind);
-        if (event.kind == Kind::finish) {
-            require(event.bitCount == 6 && event.nodes.size() == 5, "Huffman final trace");
-            require(event.codes['a'] == Bytes{0} && event.codes['b'] == Bytes{1, 0}, "Stable Huffman order");
-        }
-    });
-    require(events == std::vector<Kind>{Kind::queue, Kind::select, Kind::merge, Kind::select, Kind::merge,
-                                        Kind::finish}, "Huffman event order");
-    require(encoded == huffmanEncode(data) && huffmanDecode(encoded, data.size()) == data, "Huffman trace parity");
+    require(lzEncode(Bytes{'A', 'B', 'A', 'B', 'A', 'B', 'A', 'B'})
+                == Bytes{0x04, 0x41, 0x42, 0x02, 0x00, 0x03},
+            "Exact LZ77 encoding");
+    const auto data = Bytes{'b', 'a', 'a', 'c'};
+    const auto encoded = huffmanEncode(data);
+    const auto expected = Bytes{3, 0, 'a', 2, 0, 0, 0, 'b', 1, 0, 0, 0, 'c', 1, 0, 0, 0, 0x8C};
+    require(encoded == expected, "Deterministic Huffman encoding");
+    require(huffmanDecode(encoded, data.size()) == data, "Huffman round trip");
 }
 
 } // namespace
@@ -161,7 +122,7 @@ int main()
         roundTrips();
         matchFinding();
         malformed();
-        huffmanTrace();
+        deterministicExamples();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

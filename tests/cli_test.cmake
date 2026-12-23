@@ -44,14 +44,4 @@ foreach(name IN ITEMS "repeated text.txt" "small.txt")
                     COMMAND_ERROR_IS_FATAL ANY)
 endforeach()
 
-run(0 inspect --text ABABABAB)
-set(text_trace "${output}")
-run(0 inspect "${work}/small.txt")
-if(NOT output STREQUAL text_trace
-   OR NOT output MATCHES "match distance=2 length=6"
-   OR NOT output MATCHES "04 41 42 02 00 03"
-   OR NOT output MATCHES "11100011 01100110")
-    message(FATAL_ERROR "Unexpected compression trace\n${output}")
-endif()
-
 file(REMOVE_RECURSE "${work}")

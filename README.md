@@ -19,19 +19,15 @@ ctest --test-dir build --output-on-failure
 ./build/marc list files.marc
 mkdir extracted
 ./build/marc extract files.marc extracted
-./build/marc inspect --text ABABABAB
 ```
 
 - `create ARCHIVE FILE...` compresses each input independently and reports elapsed time. Use a distinct basename for each file.
 - `list ARCHIVE` shows original size, packed size, compression ratio, space saved, and the method used for each file. Packed sizes include codec metadata.
 - `extract ARCHIVE DIRECTORY [NAME...]` extracts to an existing directory and reports elapsed time. Provide one or more archived basenames to extract specific entries. Existing files are preserved.
-- `inspect FILE` or `inspect --text TEXT` traces the first 64 bytes through both stages.
-
-With `ABABABAB`, LZ77 emits two literals and a match at distance 2 with length 6. The six serialized bytes `04 41 42 02 00 03` become the Huffman input. The trace shows the codes and the final bitstream. An archive uses Store for this short input because the codec metadata outweighs the savings.
 
 ## Reading the code
 
-Start at `deflateEncode()` in `src/core/compression.cpp`. It passes the output of `lzEncode()` in `lz77.cpp` to `huffmanEncode()` in `huffman.cpp`. The CLI in `src/main.cpp` calls that same pipeline with trace callbacks for `inspect`. For archive I/O, follow `openArchive()`, `readEntry()`, and `extractEntries()` in `src/core/archive.cpp`.
+Start at `deflateEncode()` in `src/core/compression.cpp`. It passes the output of `lzEncode()` in `lz77.cpp` to `huffmanEncode()` in `huffman.cpp`. For archive I/O, follow `openArchive()`, `readEntry()`, and `extractEntries()` in `src/core/archive.cpp`.
 
 ## MARC format version 1
 
@@ -76,4 +72,4 @@ The fixture generator requires Python 3. The benchmark checks exact bytes on eve
 
 ## Verification
 
-The tests cover round trips, Store fallback, overlapping matches, the hash chain, malformed data, compatibility, independent extraction, and the CLI trace.
+The tests cover round trips, Store fallback, overlapping matches, the hash chain, malformed data, compatibility, independent extraction, and the CLI.
