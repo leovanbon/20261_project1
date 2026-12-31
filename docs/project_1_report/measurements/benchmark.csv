@@ -1,0 +1,8 @@
+dataset,input_bytes,payload_bytes,payload_ratio_percent,archive_method,compress_ms,decode_ms
+text,42240,542,1.283,DEFLATE-style,0.222,0.055
+source,14960,6080,40.642,DEFLATE-style,0.338,0.146
+csv,27832,10459,37.579,DEFLATE-style,0.688,0.278
+json,58832,7290,12.391,DEFLATE-style,0.504,0.221
+repeated,40960,929,2.268,DEFLATE-style,0.118,0.044
+random,40960,40960,100.000,Store,2.156,0.002
+gzip,41637,41637,100.000,Store,0.874,0.001

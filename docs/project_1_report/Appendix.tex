@@ -1,0 +1,77 @@
+\fronttitle{PHỤ LỤC A. BIÊN DỊCH VÀ SỬ DỤNG}
+Các lệnh dưới đây chạy từ thư mục gốc của dự án trên Linux với CMake, Ninja, GCC và Python 3. Mỗi lần thử dùng thư mục mới vì \code{marc} từ chối ghi đè tệp đã tồn tại.
+
+\begin{lstlisting}[language={}]
+cmake -S . -B build/report -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/report
+ctest --test-dir build/report --output-on-failure
+
+marc=build/report/marc
+w=$(mktemp -d)
+mkdir "$w/out"
+python3 -c 'import sys; sys.stdout.buffer.write(b"AB"*130)' > "$w/long.bin"
+"$marc" -cf "$w/long.marc" -T "$w/tokens" "$w/long.bin"
+"$marc" -tvf "$w/long.marc"
+"$marc" -xf "$w/long.marc" -C "$w/out" long.bin
+cmp "$w/long.bin" "$w/out/long.bin"
+od -An -tx1 "$w/tokens"
+od -Ax -tx1 -v "$w/long.marc"
+\end{lstlisting}
+
+Lệnh \code{cmp} trả về mã 0 khi hai tệp giống nhau. Tệp token chứa \code{04 41 42 02 00 ff}. Với tệp lớn, \code{-T} chỉ xuất token của khối đầu và yêu cầu đúng một tệp nguồn.
+
+\topic{Các tùy chọn chính}
+\noindent\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+Tùy chọn & Tác dụng\\\midrule
+\code{-cf} & Tạo tệp MARC có tên ngay sau nhóm tùy chọn. Có thể đưa nhiều tệp nguồn vào cùng một tệp lưu trữ.\\
+\code{-tvf} & Liệt kê tên, kích thước gốc, dung lượng đã lưu và phương thức của từng mục.\\
+\code{-xf} & Trích xuất các tên chỉ định. Bỏ danh sách tên để lấy toàn bộ nội dung.\\
+\code{-C} & Chỉ định thư mục đích khi trích xuất.\\
+\code{-T} & Xuất thêm luồng token LZ77 trước bước mã hóa Huffman.\\
+\bottomrule
+\end{tabularx}
+
+Khi ghép các tùy chọn ngắn, đặt \code{f} cuối nhóm vì tùy chọn này nhận tên tệp lưu trữ ở đối số kế tiếp. Phụ lục B phân tích kết quả của lệnh \code{od} cuối cùng.
+
+\fronttitle{PHỤ LỤC B. PHÂN TÍCH TỆP MARC THEO BYTE}
+Tệp \code{long.bin} gồm 130 cặp ký tự \code{AB}. Dưới đây là toàn bộ tệp \code{long.marc} do chương trình tạo ra ở Phụ lục A. Cột đầu ghi vị trí theo hệ thập lục phân, tính từ byte đầu tiên của tệp.
+\begin{lstlisting}[language={}]
+000000 4d 41 52 43 02 00 01 00 00 00 08 00 6c 6f 6e 67
+000010 2e 62 69 6e 04 01 00 00 00 00 00 00 26 00 00 00
+000020 00 00 00 00 01 06 00 00 00 06 00 00 01 00 00 00
+000030 02 01 00 00 00 04 01 00 00 00 41 01 00 00 00 42
+000040 01 00 00 00 ff 01 00 00 00 dc b1
+00004b
+\end{lstlisting}
+
+\topic{Đọc tiêu đề và thông tin mục}
+Bốn byte đầu là chữ ký \code{MARC}. Hai trường kế tiếp cho biết phiên bản 2 và số mục bằng 1. Tại \code{0x0A}, hai byte \code{08 00} báo tên dài 8 byte. Đọc tiếp 8 byte thu được \code{long.bin}. Các số nguyên nhiều byte đều lưu byte thấp trước.
+
+Trường 8 byte tại \code{0x14} bắt đầu bằng \code{04 01}, tức $4+256=260$ byte gốc. Trường tại \code{0x1C} bắt đầu bằng \code{26}, tức 38 byte đã lưu. Byte \code{01} ở \code{0x24} chọn LZ77 kết hợp Huffman. Bốn byte tiếp theo cho độ dài luồng token $m=6$, hai byte sau đó cho số ký hiệu $k=6$.
+
+\topic{Giải mã hai byte cuối}
+Từ \code{0x2B} đến hết \code{0x48} là sáu cặp ký hiệu và tần suất. Mỗi ký hiệu chỉ xuất hiện một lần. Áp dụng quy tắc chọn nút đồng trọng số ở mục 3.4, ta thu được bảng sau.
+
+\begin{center}
+\begin{tabular*}{.85\linewidth}{@{\extracolsep{\fill}}lcccccc@{}}
+\toprule
+Ký hiệu (hệ 16) & \code{00} & \code{02} & \code{04} & \code{41} & \code{42} & \code{FF}\\
+Từ mã & \code{100} & \code{101} & \code{110} & \code{111} & \code{00} & \code{01}\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+Hai byte \code{DC B1} cho dãy bit \code{110 111 00 101 100 01}. Tra bảng theo thứ tự từ trái sang phải thu được \code{04 41 42 02 00 FF}. Byte cờ \code{04} cho biết hai token đầu là \code{A}, \code{B} và token thứ ba là tham chiếu. Khoảng cách bằng 2, độ dài bằng $255+3=258$. Sao chép lần lượt 258 byte từ vị trí cách cuối đầu ra hai byte sẽ khôi phục đủ 130 cặp \code{AB}.
+
+Vị trí kết thúc \code{0x4B} tương ứng với $10+19+8+38=75$ byte. Trong đó 37 byte mô tả tệp lưu trữ và mục duy nhất, còn 38 byte là dữ liệu nén.
+
+\fronttitle{PHỤ LỤC C. TÁI LẬP THỰC NGHIỆM}
+\topic{Chạy lại các phép đo}
+Đặt thư mục nguồn báo cáo tại \code{docs/project\_1\_report/} trong dự án. Dùng bản dựng ở Phụ lục A và chạy từ thư mục gốc. Tải gói \href{https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip}{\code{silesia.zip}} từ trang Silesia Corpus~\cite{silesia} vào \code{build/report/}. Tập lệnh Python kiểm tra tên và kích thước của cả 12 tệp, giải nén vào thư mục tạm rồi chạy bộ đo trên dữ liệu gốc. Tập lệnh còn tạo tệp MARC, đối chiếu từng tiêu đề khối và so sánh toàn bộ tệp sau trích xuất với bản gốc.
+\begin{lstlisting}[language={}]
+r=docs/project_1_report/measurements
+sh "$r/run.sh"
+python3 "$r/silesia.py" build/report/silesia.zip
+\end{lstlisting}
+Thư mục \code{build/report/} chứa bốn tệp kết quả. Tệp \code{benchmark.csv} ghi số liệu của bảy mẫu nhỏ, \code{stages.csv} ghi kích thước sau từng bước, \code{chain.csv} ghi kết quả khi thay giới hạn tìm kiếm và \code{silesia.csv} ghi kết quả của 12 tệp lớn. Thư mục \code{measurements/} trong gói báo cáo chứa bản CSV dùng cho Chương 4.

@@ -1,0 +1,104 @@
+\chaptertitle{THỰC NGHIỆM VÀ ĐÁNH GIÁ}
+\subsection{Thiết lập thực nghiệm}
+Chương trình chạy trên Linux x86-64 với bộ xử lý Intel Core i7-1355U, biên dịch bằng GCC 16.2.1 theo chuẩn C++20 ở chế độ Release. Bộ nén xử lý tuần tự các khối tối đa 1 MiB. Dữ liệu đo gồm bộ Silesia Corpus~\cite{silesia} (12 tệp, tổng cộng 211\,938\,580 byte: văn bản, mã nguồn, tệp thực thi, cơ sở dữ liệu và ảnh y khoa) cùng các mẫu nhỏ vừa một khối để khảo sát riêng tác động của mã hóa Huffman và độ sâu tìm kiếm trong chuỗi băm.
+
+Với $N$ là số byte gốc và $S$ là số byte đã lưu, bao gồm bảng tần suất, bit đệm và tiêu đề khối nếu có, tỷ lệ dung lượng còn lại $R$ và mức tiết kiệm $G$ tính theo phần trăm là
+\[
+ R=100\frac{S}{N},\qquad G=100-R.
+\]
+Với nhiều tệp, $R$ được tính từ tổng số byte đã lưu và tổng số byte gốc. Tiêu đề chung của tệp MARC và thông tin từng mục được tính riêng.
+
+Bộ đo \code{marc\_bench} chạy ba lượt trên mỗi khối trong bộ nhớ, cộng thời gian các khối theo từng lượt rồi lấy trung vị, riêng cho nén và giải mã. Thời gian đọc tệp và đối chiếu kết quả nằm ngoài khoảng đo.
+
+\subsection{Kiểm thử tính đúng đắn}
+\begin{table}[H]\centering
+\caption{Kết quả kiểm thử tự động bằng CTest.}
+\small
+\begin{tabularx}{\linewidth}{@{}lYc@{}}
+\toprule
+Bộ kiểm thử & Tình huống tiêu biểu & Kết quả\\\midrule
+\code{compression} & Dữ liệu rỗng, tham chiếu chồng lấn, va chạm băm và luồng bit hỏng. & Đạt\\
+\code{archive} & Trích xuất chọn lọc, tệp nhiều khối, tên trùng và lỗi ở khối cuối. & Đạt\\
+\code{cli} & Tùy chọn sai, tên tệp có khoảng trắng và xuất luồng token. & Đạt\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Sau mỗi lượt đo, \code{marc\_bench} so sánh từng byte giải mã với đầu vào. Chương trình \code{marc} còn đóng gói 12 tệp Silesia vào một tệp lưu trữ rồi trích xuất vào thư mục rỗng; lệnh \code{diff -qr} xác nhận tên và nội dung cả 12 tệp đều khớp bản gốc.
+
+\clearpage
+\subsection{Đánh giá hiệu quả nén}
+Bảng~\ref{tab:silesia} sắp xếp các tệp theo tỷ lệ dung lượng còn lại. Thanh màu càng ngắn thì phần dung lượng tiết kiệm được càng lớn. Cả 207 khối trong bộ dữ liệu đều dùng phương thức 1 (LZ77 kết hợp Huffman).
+
+\begin{table}[H]\centering
+\caption{Dung lượng và thời gian xử lý 12 tệp Silesia.}\label{tab:silesia}
+\small\setlength{\tabcolsep}{3pt}
+\newcommand{\sharebar}[1]{\makebox[17mm][l]{\rlap{\color{black!9}\rule{17mm}{5pt}}%
+\color{ink}\rule{\fpeval{0.17*#1}mm}{5pt}}}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr rr@{}}
+\toprule
+Tệp & $N$ (byte) & $S$ (byte) & \multicolumn{1}{c}{$R$ (\%)} & Nén (ms) & Giải mã (ms)\\\midrule
+nci & 33\,553\,445 & 3\,915\,471 & 11,67\quad\sharebar{11.67} & 392,472 & 143,709\\
+xml & 5\,345\,280 & 830\,821 & 15,54\quad\sharebar{15.54} & 74,764 & 25,411\\
+samba & 21\,606\,400 & 6\,286\,638 & 29,10\quad\sharebar{29.10} & 418,543 & 162,302\\
+reymont & 6\,627\,202 & 2\,279\,539 & 34,40\quad\sharebar{34.40} & 262,287 & 61,464\\
+webster & 41\,458\,703 & 14\,568\,565 & 35,14\quad\sharebar{35.14} & 1\,162,941 & 398,010\\
+mr & 9\,970\,564 & 4\,126\,962 & 41,39\quad\sharebar{41.39} & 234,155 & 103,767\\
+osdb & 10\,085\,684 & 4\,184\,218 & 41,49\quad\sharebar{41.49} & 167,897 & 99,971\\
+mozilla & 51\,220\,480 & 21\,274\,854 & 41,54\quad\sharebar{41.54} & 1\,065,818 & 544,084\\
+dickens & 10\,192\,446 & 4\,697\,482 & 46,09\quad\sharebar{46.09} & 456,079 & 122,095\\
+ooffice & 6\,152\,192 & 3\,525\,506 & 57,30\quad\sharebar{57.30} & 164,165 & 89,914\\
+x-ray & 8\,474\,240 & 6\,671\,882 & 78,73\quad\sharebar{78.73} & 220,675 & 156,238\\
+sao & 7\,251\,944 & 5\,925\,314 & 81,71\quad\sharebar{81.71} & 250,813 & 126,725\\
+\midrule
+\textbf{Tổng} & 211\,938\,580 & 78\,287\,252 & 36,94\quad\sharebar{36.94} & 4\,870,609 & 2\,033,690\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\topic{Dung lượng}
+Sau nén, dữ liệu còn 36,94\% dung lượng gốc; tính cả tiêu đề chung và thông tin từng mục, tệp MARC hoàn chỉnh dài 78\,287\,550 byte, tiết kiệm 63,06\%. Hai tệp cơ sở dữ liệu cho kết quả rất khác nhau: \code{nci} chứa thông tin cấu trúc hóa học chỉ còn 11,67\%, trong khi danh mục sao \code{sao} còn 81,71\%~\cite{silesia}. Vì vậy, chỉ biết loại tệp chưa đủ để dự đoán mức tiết kiệm dung lượng.
+
+\topic{Thời gian xử lý}
+Hai cột thời gian ở dòng cuối là tổng các trung vị theo tệp; chia tổng dung lượng gốc cho từng tổng thời gian, ta được tốc độ nén 41,50 MiB/s và giải mã 99,39 MiB/s trong bộ nhớ. Bộ giải mã nhanh hơn vì chỉ cần đọc và thực hiện từng tham chiếu, còn bộ nén phải tìm và so sánh các ứng viên trong cửa sổ trượt.
+
+\clearpage
+\subsection{Đánh giá các lựa chọn cài đặt}
+\subsubsection{Ảnh hưởng của mã hóa Huffman}\label{sec:stages}
+Bảng~\ref{tab:stages} so sánh luồng token LZ77 với kết quả nén thử đã tính cả tiêu đề và bảng tần suất; cột cuối là kích thước trước khi chương trình quyết định có dùng Store hay không.
+
+\begin{table}[H]\centering
+\caption{Kích thước sau từng bước nén, tính bằng byte.}\label{tab:stages}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Mẫu & Dữ liệu gốc & Sau LZ77 & Sau Huffman\\\midrule
+Văn bản lặp & 42\,240 & 718 & 542\\
+CSV & 27\,832 & 11\,548 & 10\,459\\
+JSON & 58\,832 & 7\,199 & 7\,290\\
+Dãy byte lặp & 40\,960 & 641 & 929\\
+Giả ngẫu nhiên & 40\,960 & 46\,067 & 45\,189\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Với CSV, Huffman tiết kiệm thêm 1\,089 byte. Với dãy byte lặp, LZ77 đã thu gọn dữ liệu xuống 641 byte, nhưng 656 byte tiêu đề Huffman khiến kết quả tăng lên 929 byte. Với mẫu giả ngẫu nhiên, kết quả nén thử lớn hơn bản gốc nên chương trình chọn Store và giữ nguyên 40\,960 byte.
+
+\subsubsection{Ảnh hưởng của độ sâu tìm kiếm trong chuỗi băm}\label{sec:chain}
+Bộ nén thử bốn giá trị của $C$, số ứng viên tối đa được xét tại mỗi vị trí tìm kiếm. Kích thước cửa sổ, thuật toán Huffman và dữ liệu đầu vào được giữ nguyên.
+
+\begin{table}[H]\centering
+\caption{Kích thước nén thử theo giới hạn ứng viên, tính bằng byte.}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Mẫu & $C=1$ & $C=8$ & $C=64$ & $C=256$\\\midrule
+Văn bản lặp & 713 & 542 & 542 & 542\\
+Mã C++ & 7\,051 & 6\,261 & 6\,080 & 6\,054\\
+CSV & 11\,297 & 10\,809 & 10\,459 & 10\,408\\
+JSON & 8\,047 & 7\,430 & 7\,290 & 7\,286\\
+Giả ngẫu nhiên & 45\,191 & 45\,189 & 45\,189 & 45\,189\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Với CSV, tăng $C$ từ 1 lên 64 giúp giảm 838 byte, tăng tiếp lên 256 chỉ giảm thêm 51 byte; bốn mẫu còn lại đều giảm thêm không quá 26 byte. Giới hạn 64 của chương trình vì vậy đã đạt phần lớn mức giảm dung lượng quan sát được. Thí nghiệm chưa đo thời gian của từng cấu hình nên chưa thể xác định giới hạn tối ưu về tốc độ.

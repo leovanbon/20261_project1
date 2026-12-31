@@ -1,0 +1,8 @@
+file,block,input,literals,matches,tokens_bytes,symbols,header,bitstream_bytes,candidate,method
+text.txt,1,42240,143,178,718,50,256,286,542,DEFLATE-style
+archive.cpp,1,14960,1108,1470,5841,256,1286,4794,6080,DEFLATE-style
+records.csv,1,27832,628,3469,11548,255,1281,9178,10459,DEFLATE-style
+records.json,1,58832,524,2115,7199,256,1286,6004,7290,DEFLATE-style
+repeated.bin,1,40960,128,159,641,130,656,273,929,DEFLATE-style
+random.bin,1,40960,40798,54,46067,256,1286,43903,45189,Store
+mixed.gz,1,41637,41115,127,46652,256,1286,44481,45767,Store

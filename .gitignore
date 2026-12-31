@@ -1,0 +1,19 @@
+/build*/
+demo.*
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.lof
+*.lot
+*.out
+*.toc
+*.psd
+*.synctex.gz
+
+# Compressed test outputs
+readme.marc
+
+# Backup and zipped exports
+README_backup.md
+docs/*.zip
