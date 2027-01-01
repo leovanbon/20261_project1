@@ -14,4 +14,4 @@ Chương trình kiểm tra cấu trúc và kích thước nhưng chưa có mã k
 \subsection{Hướng phát triển}
 Ưu tiên đầu tiên là bổ sung CRC32 cho từng khối và kiểm thử bằng cách chủ động thay đổi một số bit trong tệp đã lưu. Tiếp theo, có thể thử truyền độ dài từ mã chuẩn tắc để giảm chi phí bảng tần suất, rồi đo lại trên cùng bộ dữ liệu. Các khối độc lập cũng cho phép nén song song nếu kết quả được ghi theo đúng thứ tự.
 
-Để hỗ trợ DEFLATE chuẩn, có thể bổ sung một phương thức riêng dùng tiêu đề khối, một bảng mã cho byte nguyên văn và độ dài, một bảng mã cho khoảng cách, các bit bổ sung và ký hiệu kết thúc khối theo RFC~1951. Tiêu chí kiểm chứng là bộ giải mã độc lập đọc được luồng này và khôi phục chính xác đầu vào.
+Để hỗ trợ DEFLATE chuẩn, có thể bổ sung một phương thức nén sinh luồng đúng theo RFC~1951, kiểm chứng bằng cách cho bộ giải mã độc lập khôi phục chính xác đầu vào.

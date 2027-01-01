@@ -8,7 +8,7 @@ Với $N$ là số byte gốc và $S$ là số byte đã lưu, bao gồm bảng 
 \]
 Với nhiều tệp, $R$ được tính từ tổng số byte đã lưu và tổng số byte gốc. Tiêu đề chung của tệp MARC và thông tin từng mục được tính riêng.
 
-Bộ đo \code{marc\_bench} chạy ba lượt trên mỗi khối trong bộ nhớ, cộng thời gian các khối theo từng lượt rồi lấy trung vị, riêng cho nén và giải mã. Thời gian đọc tệp và đối chiếu kết quả nằm ngoài khoảng đo.
+Bộ đo \code{marc\_bench} chạy ba lượt trên mỗi khối trong bộ nhớ, cộng thời gian các khối theo từng lượt rồi lấy trung vị, riêng cho nén và giải nén. Thời gian đọc tệp và đối chiếu kết quả nằm ngoài khoảng đo.
 
 \subsection{Kiểm thử tính đúng đắn}
 \begin{table}[H]\centering
@@ -27,39 +27,37 @@ Sau mỗi lượt đo, \code{marc\_bench} so sánh từng byte giải mã với 
 
 \clearpage
 \subsection{Đánh giá hiệu quả nén}
-Bảng~\ref{tab:silesia} sắp xếp các tệp theo tỷ lệ dung lượng còn lại. Thanh màu càng ngắn thì phần dung lượng tiết kiệm được càng lớn. Cả 207 khối trong bộ dữ liệu đều dùng phương thức 1 (LZ77 kết hợp Huffman).
+Bảng~\ref{tab:silesia} sắp xếp các tệp theo tỷ lệ dung lượng còn lại. Cả 207 khối trong bộ dữ liệu đều dùng phương thức 1 (LZ77 kết hợp Huffman).
 
 \begin{table}[H]\centering
 \caption{Dung lượng và thời gian xử lý 12 tệp Silesia.}\label{tab:silesia}
 \small\setlength{\tabcolsep}{3pt}
-\newcommand{\sharebar}[1]{\makebox[17mm][l]{\rlap{\color{black!9}\rule{17mm}{5pt}}%
-\color{ink}\rule{\fpeval{0.17*#1}mm}{5pt}}}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr rr@{}}
 \toprule
-Tệp & $N$ (byte) & $S$ (byte) & \multicolumn{1}{c}{$R$ (\%)} & Nén (ms) & Giải mã (ms)\\\midrule
-nci & 33\,553\,445 & 3\,915\,471 & 11,67\quad\sharebar{11.67} & 392,472 & 143,709\\
-xml & 5\,345\,280 & 830\,821 & 15,54\quad\sharebar{15.54} & 74,764 & 25,411\\
-samba & 21\,606\,400 & 6\,286\,638 & 29,10\quad\sharebar{29.10} & 418,543 & 162,302\\
-reymont & 6\,627\,202 & 2\,279\,539 & 34,40\quad\sharebar{34.40} & 262,287 & 61,464\\
-webster & 41\,458\,703 & 14\,568\,565 & 35,14\quad\sharebar{35.14} & 1\,162,941 & 398,010\\
-mr & 9\,970\,564 & 4\,126\,962 & 41,39\quad\sharebar{41.39} & 234,155 & 103,767\\
-osdb & 10\,085\,684 & 4\,184\,218 & 41,49\quad\sharebar{41.49} & 167,897 & 99,971\\
-mozilla & 51\,220\,480 & 21\,274\,854 & 41,54\quad\sharebar{41.54} & 1\,065,818 & 544,084\\
-dickens & 10\,192\,446 & 4\,697\,482 & 46,09\quad\sharebar{46.09} & 456,079 & 122,095\\
-ooffice & 6\,152\,192 & 3\,525\,506 & 57,30\quad\sharebar{57.30} & 164,165 & 89,914\\
-x-ray & 8\,474\,240 & 6\,671\,882 & 78,73\quad\sharebar{78.73} & 220,675 & 156,238\\
-sao & 7\,251\,944 & 5\,925\,314 & 81,71\quad\sharebar{81.71} & 250,813 & 126,725\\
+Tệp & $N$ (byte) & $S$ (byte) & \multicolumn{1}{c}{$R$ (\%)} & Nén (ms) & Giải nén (ms)\\\midrule
+nci & 33\,553\,445 & 3\,915\,471 & 11,67 & 392,472 & 143,709\\
+xml & 5\,345\,280 & 830\,821 & 15,54 & 74,764 & 25,411\\
+samba & 21\,606\,400 & 6\,286\,638 & 29,10 & 418,543 & 162,302\\
+reymont & 6\,627\,202 & 2\,279\,539 & 34,40 & 262,287 & 61,464\\
+webster & 41\,458\,703 & 14\,568\,565 & 35,14 & 1\,162,941 & 398,010\\
+mr & 9\,970\,564 & 4\,126\,962 & 41,39 & 234,155 & 103,767\\
+osdb & 10\,085\,684 & 4\,184\,218 & 41,49 & 167,897 & 99,971\\
+mozilla & 51\,220\,480 & 21\,274\,854 & 41,54 & 1\,065,818 & 544,084\\
+dickens & 10\,192\,446 & 4\,697\,482 & 46,09 & 456,079 & 122,095\\
+ooffice & 6\,152\,192 & 3\,525\,506 & 57,30 & 164,165 & 89,914\\
+x-ray & 8\,474\,240 & 6\,671\,882 & 78,73 & 220,675 & 156,238\\
+sao & 7\,251\,944 & 5\,925\,314 & 81,71 & 250,813 & 126,725\\
 \midrule
-\textbf{Tổng} & 211\,938\,580 & 78\,287\,252 & 36,94\quad\sharebar{36.94} & 4\,870,609 & 2\,033,690\\
+\textbf{Tổng} & 211\,938\,580 & 78\,287\,252 & 36,94 & 4\,870,609 & 2\,033,690\\
 \bottomrule
 \end{tabular*}
 \end{table}
 
 \topic{Dung lượng}
-Sau nén, dữ liệu còn 36,94\% dung lượng gốc; tính cả tiêu đề chung và thông tin từng mục, tệp MARC hoàn chỉnh dài 78\,287\,550 byte, tiết kiệm 63,06\%. Hai tệp cơ sở dữ liệu cho kết quả rất khác nhau: \code{nci} chứa thông tin cấu trúc hóa học chỉ còn 11,67\%, trong khi danh mục sao \code{sao} còn 81,71\%~\cite{silesia}. Vì vậy, chỉ biết loại tệp chưa đủ để dự đoán mức tiết kiệm dung lượng.
+Sau nén, dữ liệu còn 36,94\% dung lượng gốc; tính cả tiêu đề chung và thông tin từng mục, tệp MARC hoàn chỉnh dài 78\,287\,550 byte, tiết kiệm 63,06\%. Hai tệp cơ sở dữ liệu cho kết quả rất khác nhau: \code{nci} chứa thông tin cấu trúc hóa học chỉ còn 11,67\%, trong khi tệp danh mục thiên văn \code{sao} còn 81,71\%~\cite{silesia}. Vì vậy, chỉ biết loại tệp chưa đủ để dự đoán mức tiết kiệm dung lượng.
 
 \topic{Thời gian xử lý}
-Hai cột thời gian ở dòng cuối là tổng các trung vị theo tệp; chia tổng dung lượng gốc cho từng tổng thời gian, ta được tốc độ nén 41,50 MiB/s và giải mã 99,39 MiB/s trong bộ nhớ. Bộ giải mã nhanh hơn vì chỉ cần đọc và thực hiện từng tham chiếu, còn bộ nén phải tìm và so sánh các ứng viên trong cửa sổ trượt.
+Hai cột thời gian ở dòng cuối là tổng các trung vị theo tệp; chia tổng dung lượng gốc cho từng tổng thời gian, ta được tốc độ nén 41,50 MiB/s và giải nén 99,39 MiB/s trong bộ nhớ. Bộ giải mã nhanh hơn vì chỉ cần đọc và thực hiện từng tham chiếu, còn bộ nén phải tìm và so sánh các ứng viên trong cửa sổ trượt.
 
 \clearpage
 \subsection{Đánh giá các lựa chọn cài đặt}

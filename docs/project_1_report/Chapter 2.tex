@@ -65,7 +65,7 @@ MARC dùng cửa sổ $W=32\,768$ byte (32 KiB) và độ dài khớp từ 3 đ�
 Tham chiếu chỉ mô tả phần khớp nên cửa sổ tiến đúng $\ell$ byte. Byte ngay sau đoạn khớp được xét ở lượt kế tiếp.
 
 \clearpage
-Bộ giải mã đọc lần lượt các token. Với byte nguyên văn, nó chép trực tiếp byte đó vào đầu ra. Với tham chiếu, nó tính vị trí nguồn từ số byte đã khôi phục và khoảng cách lùi.
+Bộ giải mã đọc lần lượt các token. Với byte nguyên văn, bộ giải mã sao chép trực tiếp byte đó vào đầu ra; với tham chiếu, tính vị trí nguồn từ số byte đã khôi phục và khoảng cách lùi.
 \begin{pseudocode}{unlz}{Decoding LZ77 tokens}
 \State $Y\gets$ an empty byte sequence
 \For{each token in order}
@@ -115,7 +115,7 @@ Vị trí gần nhất chưa chắc cho đoạn khớp dài nhất. Trong \code{
 
 \clearpage
 \subsubsection{Bài toán biểu diễn token}
-\noindent\textbf{Làm sao để bộ giải mã phân biệt byte nguyên văn với tham chiếu?}
+\noindent\textbf{Bộ giải mã cần một cơ chế để phân biệt byte nguyên văn với tham chiếu.}
 Sau khi ghi \code{AB}, bộ giải mã gặp dãy \code{02 00 03}. Nó phải chép nguyên byte \code{02} hay đọc cả ba byte để lấy tham chiếu $(2,6)$? Riêng giá trị \code{02} chưa đủ để quyết định.
 
 MARC đặt một \textbf{byte cờ} trước mỗi nhóm tối đa tám token. Bit có giá trị 0 báo đọc một byte nguyên văn, giá trị 1 báo đọc ba byte của một tham chiếu. Với \code{ABABABAB}, ba bit đọc từ thấp đến cao là \code{0, 0, 1}, ứng với \code{A}, \code{B} và $(2,6)$. Huffman mã hóa cả cờ và nội dung token.
@@ -141,7 +141,7 @@ Số \code{04} viết dưới dạng nhị phân là \code{00000100}. Năm bit c
 \topic{Chi phí của cách biểu diễn}
 Một byte nguyên văn chiếm một byte dữ liệu. Một tham chiếu chiếm ba byte, gồm hai byte khoảng cách và một byte độ dài rút gọn. Trong ví dụ trên, luồng token dài $1+2+3=6$ byte, gồm một byte cờ, hai byte nguyên văn và một tham chiếu. Với đầu vào không tìm thấy đoạn khớp, cứ tám byte nguyên văn lại phát sinh một byte cờ. Luồng trung gian khi đó dài hơn dữ liệu ban đầu khoảng 12,5\%.
 
-\topic{Vì sao tiếp tục mã hóa Huffman?}
+\topic{Cơ sở áp dụng mã hóa Huffman sau LZ77}
 Ngay cả khi không còn nhiều chuỗi lặp dài, các byte trong luồng token vẫn có thể phân bố không đều. Ví dụ, khoảng cách nhỏ hơn 256 làm byte cao của trường khoảng cách luôn bằng 0. Nếu byte này xuất hiện nhiều lần, một từ mã ngắn có thể tiết kiệm dung lượng. Cần tính cả chi phí của bảng mã để biết bước này có lợi hay không.
 
 \clearpage
@@ -174,7 +174,7 @@ Huffman xây dựng mã tiền tố nhị phân có tổng độ dài nhỏ nh�
 \subsubsection{Tính tối ưu của mã Huffman}
 Khi hai cây có trọng số $a$ và $b$ trở thành hai cây con của một nút mới, mỗi lá bên dưới sâu thêm một mức. Tổng số bit tăng đúng $a+b$. Do đó với ít nhất hai ký hiệu, tổng số bit bằng tổng trọng số của các nút cha tạo ra trong quá trình ghép.
 
-Trong cây tối ưu, có thể đổi hai ký hiệu ít gặp nhất vào hai lá anh em sâu nhất mà không tăng chi phí. Thu cặp lá này thành một nút có trọng số tổng làm chi phí giảm đúng tổng ấy. Bài toán còn lại có ít hơn một ký hiệu. Lập luận quy nạp này cho phép chọn hai nút nhẹ nhất ở mỗi bước.
+Trong cây tối ưu, có thể đổi hai ký hiệu ít gặp nhất vào hai lá anh em sâu nhất mà không tăng chi phí. Thu cặp lá này thành một nút có trọng số tổng làm chi phí giảm đúng tổng ấy. Bài toán còn lại có ít hơn một ký hiệu. Lập luận quy nạp này cho phép chọn hai nút có trọng số nhỏ nhất ở mỗi bước.
 
 \clearpage
 \subsubsection{Mã hóa và giải mã}

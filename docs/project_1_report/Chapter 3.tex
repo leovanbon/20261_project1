@@ -226,7 +226,7 @@ Khoảng cách & \code{02 00} & Số 2 ghi bằng hai byte, byte thấp trước
 \noindent\textbf{Kiểm tra khi giải mã.}
 Mỗi token sinh tối đa $L=258$ byte, nên \code{lzDecode()} từ chối luồng ngắn hơn $\lceil n/258\rceil$ byte.
 
-Khoảng cách phải dương, không vượt cửa sổ hay số byte đã có. Độ dài phải vừa phần đầu ra còn thiếu. Khi đủ $n$ byte, luồng phải vừa hết và các bit cờ dư phải bằng 0.
+Khoảng cách phải dương, không vượt cửa sổ hay số byte đã có. Độ dài không được vượt quá số byte đầu ra còn lại. Khi đủ $n$ byte, luồng phải vừa hết và các bit cờ dư phải bằng 0.
 
 \subsubsection{Phân tích độ phức tạp}
 Với $t$ token, mỗi lần tìm xét tối đa $C$ ứng viên, mỗi ứng viên khớp tối đa $L$ byte. Hai mảng có cùng kích thước $W$. Khởi tạo chỉ mục, chèn vị trí và tìm kiếm cần $O(W+n+tCL)$ thời gian, $O(W)$ bộ nhớ phụ ngoài các dãy byte. Giải mã cần $O(n)$ thời gian vì mỗi byte đầu ra chỉ được ghi một lần.
@@ -242,7 +242,7 @@ Bộ nén ghi số ký hiệu khác nhau $k$ bằng \code{u16}, sau đó chỉ g
 inline constexpr size_t maxHuffmanInput = maxFileSize + (maxFileSize + 7) / 8;
 static_assert(maxHuffmanInput <= UINT32_MAX);
 \end{lstlisting}
-Theo cận ở mục 3.2, ngay cả khi mọi byte đều là literal, kích thước dãy token vẫn không vượt \code{maxHuffmanInput}. Tổng trọng số tại gốc bằng độ dài dãy, nên kiểm tra \code{static\_assert} bảo đảm mọi trọng số đều vừa kiểu số nguyên 32 bit không dấu.
+Theo cận ở mục 3.2, ngay cả khi mọi byte đều là literal, kích thước dãy token vẫn không vượt \code{maxHuffmanInput}. Tổng trọng số tại gốc bằng độ dài dãy, nên kiểm tra \code{static\_assert} bảo đảm mọi trọng số đều nằm trong phạm vi biểu diễn của kiểu số nguyên 32 bit không dấu.
 
 \subsubsection{Biểu diễn và xây dựng cây}
 Mỗi nút của cây được lưu trong một \code{vector<Node>}. Nút lá giữ giá trị ký hiệu. Nút trong dùng hai chỉ số \code{left}, \code{right} để liên kết đến con. Khi hàng đợi lấy ra một nút, chương trình chỉ cần biết trọng số và chỉ số của nó trong mảng.
@@ -252,7 +252,7 @@ priority_queue<Entry, vector<Entry>, greater<>> queue;
 \end{lstlisting}
 Cặp \code{Entry} được so sánh theo trọng số trước rồi đến chỉ số nút. Bộ so sánh \code{greater<>} đặt cặp nhỏ nhất ở đầu hàng đợi. Các lá được tạo theo thứ tự ký hiệu tăng dần. Mỗi nút cha được thêm vào cuối mảng sau các con. Vì thế hai bên luôn xử lý các nút đồng trọng số theo cùng thứ tự.
 
-Chẳng hạn, với \code{baac} ở mục 2.4, lá \code{a} và nút ghép từ \code{b}, \code{c} đều nặng 2. Lá \code{a} có chỉ số nhỏ hơn, nên được lấy ra trước và trở thành con trái. Nếu hai phía đổi thứ tự này, chúng sẽ gán các từ mã khác nhau dù bảng tần suất giống hệt nhau.
+Chẳng hạn, với \code{baac} ở mục 2.4, lá \code{a} và nút ghép từ \code{b}, \code{c} đều có trọng số bằng 2. Lá \code{a} có chỉ số nhỏ hơn, nên được lấy ra trước và trở thành con trái. Nếu hai phía đổi thứ tự này, chúng sẽ gán các từ mã khác nhau dù bảng tần suất giống hệt nhau.
 
 Với $k>0$ ký hiệu, cây có $k$ lá và $k-1$ nút trong. Số nút tối đa là 511. Thời gian dựng cây là $O(k\log k)$ với $k\ge2$ do mỗi lần ghép thực hiện hai lần lấy nút và một lần chèn vào hàng đợi.
 
@@ -318,7 +318,7 @@ Hàm \code{huffmanDecode()} nhận số byte token cần khôi phục là $m$. T
 
 \begin{points}
 \item Bảng có tối đa $\min(256,m)$ ký hiệu phân biệt với tần suất dương, tổng bằng $m$.
-\item \code{buildTree()} dùng cùng quy tắc phá hòa ở hai phía. Với $m=0$, cây rỗng.
+\item \code{buildTree()} áp dụng cùng quy tắc xử lý các nút đồng trọng số ở hai phía. Với $m=0$, cây rỗng.
 \item Mỗi lượt xuất ký hiệu giảm một bộ đếm trong \code{remaining}. Nếu bộ đếm đã bằng 0, hàm báo lỗi.
 \item Cây một lá dùng một bit 0 mỗi ký hiệu. Các bit đệm phải bằng 0 và luồng không được thừa byte.
 \end{points}
@@ -356,7 +356,7 @@ Blocks & 2 & Các khối liên tiếp. Mỗi khối có kích thước gốc \co
 
 Hai hàm \code{writeLittle()} và \code{readLittle()} xử lý số nguyên theo thứ tự little-endian. Chẳng hạn, số 260 dưới dạng \code{u16} được ghi thành \code{04 01}. Ghi từng trường giúp định dạng trên đĩa độc lập với cách trình biên dịch căn chỉnh các trường của cấu trúc C++ trong bộ nhớ.
 
-\topic{Vì sao có thể đọc từng mục độc lập?}
+\topic{Cơ chế truy cập độc lập từng mục}
 Khi mở tệp, chương trình lưu vị trí bắt đầu payload của mỗi mục. Cộng vị trí này với kích thước đã lưu cho ta vị trí đầu mục kế tiếp. Nhờ đó có thể liệt kê hoặc tìm một mục mà không cần giải nén các mục đứng trước.
 
 Bộ ghi dùng ba mã 0, 1, 2 của MARC, độc lập với trường loại khối của DEFLATE. Trong mục có mã 2, từng khối dùng mã 0 hoặc 1. Để đọc tệp MARC phiên bản 2 do chương trình cũ tạo ra, \code{readMethod()} còn ánh xạ mã cũ 3 về 1 và 4 về 2.
@@ -419,4 +419,4 @@ void publish(const fs::path& destination) {
 \end{lstlisting}
 Hàm \code{requireUnused()} phát hiện sớm tên đã tồn tại, kể cả liên kết tượng trưng bị đứt. Nếu tên đích xuất hiện sau lần kiểm tra này, thao tác tạo liên kết cứng vẫn thất bại và tệp có sẵn được giữ nguyên. Cơ chế này cần hệ thống tệp hỗ trợ liên kết cứng.
 
-Khi xảy ra lỗi, hàm hủy dọn phần đã ghi tạm. Việc đặt tên có tính nguyên tử cho từng tệp. Nếu \code{a.txt} đã giải nén thành công nhưng khối cuối của \code{b.txt} bị hỏng, chương trình giữ \code{a.txt} và không để lại \code{b.txt} dở dang.
+Khi xảy ra lỗi, hàm hủy dọn phần đã ghi tạm. Việc đặt tên có tính nguyên tử cho từng tệp. Nếu \code{a.txt} đã giải nén thành công nhưng khối cuối của \code{b.txt} bị hỏng, chương trình giữ \code{a.txt} và không để lại tệp \code{b.txt} chưa hoàn chỉnh.
