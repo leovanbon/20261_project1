@@ -1,10 +1,11 @@
 \chaptertitle{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+Chương này tóm tắt kết quả đạt được của đồ án, nêu các hạn chế còn lại và đề xuất hướng phát triển tiếp theo.
 \subsection{Kết quả đạt được}
 Đồ án đã xây dựng công cụ \code{marc} bằng C++20 để tạo tệp lưu trữ, liệt kê nội dung và trích xuất từng tệp theo tên. Bộ nén dùng chuỗi băm để tìm đoạn lặp trong cửa sổ LZ77. Sau khi đóng gói các token, chương trình dùng hàng đợi ưu tiên để dựng cây Huffman và sinh từ mã bằng phép duyệt sâu. Bộ giải mã dựng lại cây từ bảng tần suất rồi khôi phục dữ liệu theo thứ tự từng byte.
 
 Cả ba bộ kiểm thử đều đạt. Trên 12 tệp Silesia, chương trình tạo tệp MARC dài 78\,287\,550 byte từ 211\,938\,580 byte đầu vào, tiết kiệm 63,06\% dung lượng. Tất cả các tệp sau trích xuất đều trùng khớp với bản gốc.
 
-Với CSV, Huffman giúp giảm thêm 1\,089 byte sau LZ77. Với dãy lặp, chi phí lưu bảng tần suất khiến kết quả lớn hơn luồng token 288 byte. Vì vậy, khi đánh giá một phương án mã hóa, cần tính cả thông tin mà bộ giải mã phải đọc để khôi phục dữ liệu.
+Bước Huffman chỉ có lợi khi phần tiết kiệm đủ bù chi phí lưu bảng tần suất, nên chương trình luôn so sánh kích thước nén thử với bản gốc trước khi chọn phương thức. Nói cách khác, khi đánh giá một phương án mã hóa, cần tính cả thông tin mà bộ giải mã phải đọc để khôi phục dữ liệu.
 
 \subsection{Hạn chế}
 MARC dùng byte cờ, một cây Huffman chung và bảng tần suất riêng cho từng khối. Ngay cả khi bỏ tiêu đề tệp MARC, dữ liệu nén theo phương thức 1 vẫn không tương thích với bộ giải mã DEFLATE theo RFC~1951. Cửa sổ LZ77 được khởi tạo lại ở đầu mỗi khối nên các đoạn lặp qua biên khối không được tận dụng.

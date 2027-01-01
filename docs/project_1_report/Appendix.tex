@@ -51,7 +51,7 @@ Bốn byte đầu là chữ ký \code{MARC}. Hai trường kế tiếp cho biế
 Trường 8 byte tại \code{0x14} bắt đầu bằng \code{04 01}, tức $4+256=260$ byte gốc. Trường tại \code{0x1C} bắt đầu bằng \code{26}, tức 38 byte đã lưu. Byte \code{01} ở \code{0x24} chọn LZ77 kết hợp Huffman. Bốn byte tiếp theo cho độ dài luồng token $m=6$, hai byte sau đó cho số ký hiệu $k=6$.
 
 \topic{Giải mã hai byte cuối}
-Từ \code{0x2B} đến hết \code{0x48} là sáu cặp ký hiệu và tần suất. Mỗi ký hiệu chỉ xuất hiện một lần. Áp dụng quy tắc chọn nút đồng trọng số ở mục 3.4, ta thu được bảng sau.
+Từ \code{0x2B} đến hết \code{0x48} là sáu cặp ký hiệu và tần suất. Mỗi ký hiệu chỉ xuất hiện một lần. Áp dụng quy tắc xử lý các nút đồng trọng số ở mục 3.4, ta thu được bảng sau.
 
 \begin{center}
 \begin{tabular*}{.85\linewidth}{@{\extracolsep{\fill}}lcccccc@{}}
@@ -68,10 +68,9 @@ Vị trí kết thúc \code{0x4B} tương ứng với $10+19+8+38=75$ byte. Tron
 
 \fronttitle{PHỤ LỤC C. TÁI LẬP THỰC NGHIỆM}
 \topic{Chạy lại các phép đo}
-Đặt thư mục nguồn báo cáo tại \code{docs/project\_1\_report/} trong dự án. Dùng bản dựng ở Phụ lục A và chạy từ thư mục gốc. Tải gói \href{https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip}{\code{silesia.zip}} từ trang Silesia Corpus~\cite{silesia} vào \code{build/report/}. Tập lệnh Python kiểm tra tên và kích thước của cả 12 tệp, giải nén vào thư mục tạm rồi chạy bộ đo trên dữ liệu gốc. Tập lệnh còn tạo tệp MARC, đối chiếu từng tiêu đề khối và so sánh toàn bộ tệp sau trích xuất với bản gốc.
+Đặt thư mục nguồn báo cáo tại \code{docs/project\_1\_report/} trong dự án. Dùng bản dựng ở Phụ lục A và chạy từ thư mục gốc. Tải gói \href{https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip}{\code{silesia.zip}} từ trang Silesia Corpus~\cite{silesia} vào \code{build/report/}. Tập lệnh Python kiểm tra tên và kích thước của cả 12 tệp, giải nén vào thư mục tạm rồi chạy bộ đo trên dữ liệu gốc. Tập lệnh còn tạo tệp MARC, đối chiếu từng tiêu đề khối và so sánh toàn bộ tệp sau trích xuất với bản gốc. Sau đó tập lệnh chuỗi băm giải nén bốn tệp \code{dickens}, \code{samba}, \code{nci} và \code{x-ray}, dựng lại bộ nén với bốn giá trị giới hạn ứng viên rồi cộng số liệu theo từng tệp.
 \begin{lstlisting}[language={}]
 r=docs/project_1_report/measurements
-sh "$r/run.sh"
-python3 "$r/silesia.py" build/report/silesia.zip
+sh "$r/run.sh" build/report/silesia.zip
 \end{lstlisting}
-Thư mục \code{build/report/} chứa bốn tệp kết quả. Tệp \code{benchmark.csv} ghi số liệu của bảy mẫu nhỏ, \code{stages.csv} ghi kích thước sau từng bước, \code{chain.csv} ghi kết quả khi thay giới hạn tìm kiếm và \code{silesia.csv} ghi kết quả của 12 tệp lớn. Thư mục \code{measurements/} trong gói báo cáo chứa bản CSV dùng cho Chương 4.
+Thư mục \code{build/report/} chứa hai tệp kết quả. Tệp \code{silesia.csv} ghi kết quả của 12 tệp lớn và \code{chain.csv} ghi kết quả khi thay giới hạn tìm kiếm. Thư mục \code{measurements/} trong gói báo cáo chứa bản CSV dùng cho Chương 4.

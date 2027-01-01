@@ -1,9 +1,10 @@
 \chaptertitle{THIẾT KẾ VÀ CÀI ĐẶT}
+Chương này mô tả kiến trúc chương trình và cách cài đặt hai thuật toán LZ77, Huffman, tiếp đó là định dạng lưu trữ MARC, cơ chế xử lý dữ liệu theo khối và các biện pháp kiểm tra tính hợp lệ.
 \subsection{Kiến trúc tổng thể chương trình}
-Các hàm nén và giải nén làm việc trên dãy byte. Lớp lưu trữ và giao diện dòng lệnh sử dụng các hàm này để xử lý tệp.
+Các hàm nén và giải nén làm việc trên dãy byte. Lớp lưu trữ và giao diện dòng lệnh sử dụng các hàm này để xử lý tệp. Bảng~\ref{tab:files} liệt kê các tệp mã nguồn chính và vai trò của từng tệp.
 
 \begin{table}[H]\centering
-\renewcommand{\arraystretch}{1.1}\caption{Các tệp mã nguồn chính của Mini Archive Manager.}
+\renewcommand{\arraystretch}{1.1}\caption{Các tệp mã nguồn chính của Mini Archive Manager.}\label{tab:files}
 \small\begin{tabularx}{\linewidth}{@{}lY@{}}
 \toprule
 \textbf{Tệp} & \textbf{Vai trò}\\\midrule
@@ -30,7 +31,6 @@ inline constexpr std::size_t maxMatch    = 258;
 
 \code{Byte} là số nguyên không dấu 8 bit. \code{Bytes} là \code{std::vector<Byte>} sở hữu vùng nhớ có thể tăng kích thước. \code{ByteView} là \code{std::span<const Byte>}, cho phép truyền một đoạn dữ liệu chỉ đọc vào hàm mà không sao chép toàn bộ các byte.
 
-\clearpage
 \subsection{Quy trình nén và giải nén}
 Hàm \code{deflateEncode()} tạo phần dữ liệu nén của MARC. Tên hàm gợi nhắc thứ tự hai bước xử lý. Đầu ra tuân theo quy ước riêng ở mục~\ref{sec:scope}.
 \begin{lstlisting}
@@ -42,7 +42,7 @@ Bytes deflateEncode(ByteView input) {
     return payload;
 }
 \end{lstlisting}
-Đặt $X$ là khối gốc dài $n$ byte, $T$ là dãy byte biểu diễn token và $m=|T|$. Hàm \code{appendLittle()} ghi $m$ vào bốn byte đầu của \code{payload}. Hàm \code{appendHuffman()} ghi nối tiếp bảng tần suất và các bit mã hóa. Nhờ vậy không cần bộ đệm trung gian để ghép hai phần.
+Đặt $X$ là khối gốc dài $n$ byte, $T$ là dãy byte biểu diễn token và $m=|T|$. Hàm \code{appendLittle()} ghi $m$ vào bốn byte đầu của \code{payload}. Hàm \code{appendHuffman()} ghi nối tiếp bảng tần suất và các bit mã hóa. Nhờ vậy không cần bộ đệm trung gian để ghép hai phần. Hình~\ref{fig:pipeline} tóm tắt thứ tự gọi hai thuật toán ở hai chiều nén và giải nén.
 
 \begin{figure}[H]\centering
 \begin{tikzpicture}
@@ -54,10 +54,10 @@ Bytes deflateEncode(ByteView input) {
 \draw[arr] (y.195)--node[below,font=\small]{Giải mã Huffman}(t.-15);
 \draw[arr] (t.195)--node[below,font=\small]{Giải mã LZ77}(x.-15);
 \end{tikzpicture}
-\caption{Thứ tự gọi hai thuật toán khi nén và giải nén.}
+\caption{Thứ tự gọi hai thuật toán khi nén và giải nén.}\label{fig:pipeline}
 \end{figure}
 
-\noindent\textbf{Giải mã và kiểm tra kích thước.}
+\topic{Giải mã và kiểm tra kích thước}
 Hàm \code{decode()} đọc $m$ để biết phải khôi phục bao nhiêu byte từ Huffman. Sau đó \code{lzDecode()} dùng $n$ lấy từ tiêu đề của mục hoặc khối để biết khi nào dừng.
 \begin{lstlisting}
 case Method::deflate: {
@@ -74,7 +74,6 @@ m=u+3v+\left\lceil\frac{u+v}{8}\right\rceil
 \]
 Hàm từ chối giá trị $m$ vượt cận này trước khi giải mã Huffman.
 
-\clearpage
 \subsection{Cài đặt thuật toán LZ77}
 \subsubsection{Cấu trúc dữ liệu chuỗi băm (Hash Chain)}
 Mã giả ở mục 2.3 mô tả việc dịch cửa sổ sau mỗi token. Trong chương trình, dữ liệu của cả khối đã có sẵn trong bộ nhớ. Thay vì dịch các byte trong mảng, \code{lzEncode()} lưu chỉ số vị trí và chỉ xét những vị trí còn trong cửa sổ. Hai mảng cài đặt chuỗi băm như sau.
@@ -94,7 +93,7 @@ size_t hashAt(ByteView input, size_t position) {
 }
 \end{lstlisting}
 
-Với \code{abcabcabcxyzabcxyz}, bộ ba \code{abc} có giá trị băm 8178. Trước khi mã hóa ở vị trí 12, các vị trí 0, 3 và 6 đều đã được đưa vào cùng một chuỗi.
+Với \code{abcabcabcxyzabcxyz}, bộ ba \code{abc} có giá trị băm 8178. Trước khi mã hóa ở vị trí 12, các vị trí 0, 3 và 6 đều đã được đưa vào cùng một chuỗi. Hình~\ref{fig:hash} minh họa chuỗi vị trí này.
 \begin{figure}[H]\centering
 \begin{tikzpicture}
 \node[site] (h) at (0,0) {\code{head[8178]}};
@@ -110,24 +109,23 @@ Với \code{abcabcabcxyzabcxyz}, bộ ba \code{abc} có giá trị băm 8178. Tr
 \end{figure}
 Tra \code{head[8178]} cho vị trí 6. Nếu cần tìm tiếp, bộ nén đọc \code{previous[6]} để tới vị trí 3, rồi đọc \code{previous[3]} để tới vị trí 0. Giá trị băm trùng nhau chỉ cho biết hai vị trí cần được so sánh. Bộ nén vẫn kiểm tra từng byte để loại trừ va chạm băm.
 
-\clearpage
 \subsubsection{Tìm kiếm đoạn khớp}
 Tại $p$, bộ nén xét tối đa $C=64$ ứng viên từ mới đến cũ. Biến $j$ đếm số byte khớp tại ứng viên $q$. Cặp $(d,\ell)$ lưu kết quả tốt nhất.
-\begin{pseudocode}{search}{Searching a hash chain for the longest match at position $p$}
-\State $a\gets\min(258,|X|-p)$ \quad (maximum possible match length)
-\State \textbf{if} $a<3$ \textbf{then} \Return $(0,0)$
+\begin{pseudocode}{search}{Tìm đoạn khớp dài nhất tại vị trí $p$ trên chuỗi băm}
+\State $a\gets\min(258,|X|-p)$ \quad (độ dài khớp tối đa có thể)
+\State \textbf{nếu} $a<3$ \textbf{thì} \Return $(0,0)$
 \State $q\gets\code{head}[\Call{HashAt}{X,p}]$, \quad $first\gets\max(0,p-32\,768)$
 \State $(d,\ell)\gets(0,0)$
-\For{$i\gets1$ \textbf{to} $64$}
-  \State \textbf{if} $q=\code{noPosition}$ \textbf{or} $q<first$ \textbf{then break}
+\For{$i\gets1$ \textbf{đến} $64$}
+  \State \textbf{nếu} $q=\code{noPosition}$ \textbf{hoặc} $q<first$ \textbf{thì dừng}
   \State $j\gets0$
-  \While{$j<a$ \textbf{and} $X[q+j]=X[p+j]$}
+  \While{$j<a$ \textbf{và} $X[q+j]=X[p+j]$}
     \State $j\gets j+1$
   \EndWhile
-  \If{$j\ge3$ \textbf{and} $j>\ell$}
+  \If{$j\ge3$ \textbf{và} $j>\ell$}
     \State $(d,\ell)\gets(p-q,j)$
   \EndIf
-  \State \textbf{if} $\ell=a$ \textbf{or} $q=first$ \textbf{then break}
+  \State \textbf{nếu} $\ell=a$ \textbf{hoặc} $q=first$ \textbf{thì dừng}
   \State $q\gets\code{previous}[q\bmod 32\,768]$
 \EndFor
 \State \Return $(d,\ell)$
@@ -150,9 +148,8 @@ for (size_t visited = 0; candidate != noPosition && candidate >= first
 \end{lstlisting}
 Với \code{abcXabcYabcX} tại $p=8$, ứng viên 4 chỉ khớp \code{abc}, cho $(4,3)$. Ứng viên 0 khớp cả \code{abcX}, cho $(8,4)$. Lúc này chỉ còn bốn byte đầu vào, nên tìm tiếp không thể cho kết quả dài hơn.
 
-\clearpage
 \subsubsection{Cập nhật cửa sổ trượt}
-\noindent\textbf{Khi giải mã.}
+\topic{Khi giải mã}
 Khi so sánh, \code{candidate + length} có thể đi qua vị trí \code{position}. Bộ nén vẫn đọc được byte tương ứng vì đã có cả khối đầu vào. Ở chiều ngược lại, bộ giải mã chỉ có phần đầu ra đã sinh. Do đó mỗi lần sao chép phải tính lại vị trí nguồn theo độ dài hiện tại của đầu ra.
 
 \begin{lstlisting}
@@ -162,10 +159,10 @@ for (size_t i = 0; i < length; ++i) {
 }
 \end{lstlisting}
 
-Với \code{ABABABAB}, bộ nén ghi hai byte \code{A}, \code{B} rồi phát tham chiếu $(2,6)$. Bảng dưới đây cho thấy vì sao chỉ cần hai byte ban đầu để sinh thêm sáu byte.
+Với \code{ABABABAB}, bộ nén ghi hai byte \code{A}, \code{B} rồi phát tham chiếu $(2,6)$. Bảng~\ref{tab:overlap} cho thấy vì sao chỉ cần hai byte ban đầu để sinh thêm sáu byte.
 
 \begin{table}[H]\centering
-\caption{Giải mã tham chiếu $(2,6)$ khi đầu ra ban đầu là \code{AB}.}
+\caption{Giải mã tham chiếu $(2,6)$ khi đầu ra ban đầu là \code{AB}.}\label{tab:overlap}
 \begin{tabular}{@{}cccc l@{}}
 \toprule
 Lượt & Độ dài trước khi ghi & Chỉ số nguồn & Byte đọc & Đầu ra mới\\\midrule
@@ -179,7 +176,7 @@ Lượt & Độ dài trước khi ghi & Chỉ số nguồn & Byte đọc & Đầ
 \end{tabular}
 \end{table}
 
-\noindent\textbf{Khi mã hóa.}
+\topic{Khi mã hóa}
 Sau mỗi lần ghi, bộ nén thêm tất cả vị trí vừa đi qua còn đủ ba byte để băm. Vị trí kế tiếp là $p+1$ với byte nguyên văn và $p+\ell$ với tham chiếu.
 \begin{lstlisting}
 const auto next = position + max<size_t>(1, best.length);
@@ -192,7 +189,6 @@ position = next;
 \end{lstlisting}
 Trong ví dụ ở Hình~\ref{fig:hash}, tham chiếu $(3,6)$ tại vị trí 3 bao trùm vị trí 6. Nếu chỉ thêm vị trí bắt đầu token, lần tìm ở vị trí 12 sẽ bỏ lỡ đoạn \code{abcxyz} bắt đầu tại 6. Hai câu lệnh gán trong vòng lặp cũng phải đúng thứ tự để nút mới giữ được liên kết đến đầu chuỗi cũ.
 
-\clearpage
 \subsubsection{Đóng gói và giải mã token}
 Mỗi nhóm tối đa tám token bắt đầu bằng một byte cờ. Bit có chỉ số $j$ tính từ bit thấp nhất mô tả token thứ $j$ trong nhóm, với $j$ bắt đầu từ 0. Giá trị 0 chỉ một byte nguyên văn. Giá trị 1 chỉ một tham chiếu gồm khoảng cách \code{u16} và độ dài rút gọn \code{u8}.
 
@@ -208,30 +204,29 @@ if (best.distance != 0) {
 tokenIndex = (tokenIndex + 1) % 8;
 \end{lstlisting}
 
-Hàm lưu chỉ số \code{flagOffset} để quay lại bật bit tương ứng khi gặp tham chiếu. Dùng chỉ số cho phép truy cập đúng byte cờ ngay cả khi \code{payload} cấp phát lại vùng nhớ. Khi đã ghi đủ tám token, \code{tokenIndex} trở về 0 và lượt sau tạo byte cờ mới.
+Hàm lưu chỉ số \code{flagOffset} để quay lại bật bit tương ứng khi gặp tham chiếu. Dùng chỉ số cho phép truy cập đúng byte cờ ngay cả khi \code{payload} cấp phát lại vùng nhớ. Khi đã ghi đủ tám token, \code{tokenIndex} trở về 0 và lượt sau tạo byte cờ mới. Bảng~\ref{tab:tokens} minh họa biểu diễn thu được với chuỗi \code{ABABABAB}.
 
 \begin{table}[H]\centering
-\caption{Biểu diễn của chuỗi \code{ABABABAB} trước bước Huffman.}
+\caption{Biểu diễn của chuỗi \code{ABABABAB} trước bước Huffman.}\label{tab:tokens}
 \begin{tabularx}{\linewidth}{@{}llY@{}}
 \toprule
 Trường & Giá trị hệ 16 & Cách tính\\\midrule
-Cờ & \code{04} & Hai literal rồi một tham chiếu, chỉ bit số 2 bật.\\
-Hai literal & \code{41 42} & Mã byte của \code{A} và \code{B}.\\
+Cờ & \code{04} & Hai byte nguyên văn rồi một tham chiếu, chỉ bit số 2 bật.\\
+Hai byte nguyên văn & \code{41 42} & Mã byte của \code{A} và \code{B}.\\
 Khoảng cách & \code{02 00} & Số 2 ghi bằng hai byte, byte thấp trước.\\
 Độ dài & \code{03} & Số byte cần sao chép là $3+3=6$.\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\noindent\textbf{Kiểm tra khi giải mã.}
+\topic{Kiểm tra khi giải mã}
 Mỗi token sinh tối đa $L=258$ byte, nên \code{lzDecode()} từ chối luồng ngắn hơn $\lceil n/258\rceil$ byte.
 
-Khoảng cách phải dương, không vượt cửa sổ hay số byte đã có. Độ dài không được vượt quá số byte đầu ra còn lại. Khi đủ $n$ byte, luồng phải vừa hết và các bit cờ dư phải bằng 0.
+Khoảng cách phải dương, không vượt cửa sổ hay số byte đã có. Độ dài không được vượt quá số byte đầu ra còn lại. Khi đủ $n$ byte, luồng phải kết thúc đúng giới hạn và các bit cờ dư phải bằng 0.
 
 \subsubsection{Phân tích độ phức tạp}
 Với $t$ token, mỗi lần tìm xét tối đa $C$ ứng viên, mỗi ứng viên khớp tối đa $L$ byte. Hai mảng có cùng kích thước $W$. Khởi tạo chỉ mục, chèn vị trí và tìm kiếm cần $O(W+n+tCL)$ thời gian, $O(W)$ bộ nhớ phụ ngoài các dãy byte. Giải mã cần $O(n)$ thời gian vì mỗi byte đầu ra chỉ được ghi một lần.
 
-\clearpage
 \subsection{Cài đặt thuật toán Huffman}
 \subsubsection{Bảng tần suất}
 Bộ mã hóa nhận dãy byte $T$ của LZ77. Mọi byte của $T$ đều được đếm, bao gồm byte cờ, khoảng cách và độ dài. Mảng \code{array<uint32\_t, 256>} có một bộ đếm cho mỗi giá trị từ 0 đến 255. Phép tăng \code{++frequencies[symbol]} dùng trực tiếp giá trị byte làm chỉ số.
@@ -242,10 +237,10 @@ Bộ nén ghi số ký hiệu khác nhau $k$ bằng \code{u16}, sau đó chỉ g
 inline constexpr size_t maxHuffmanInput = maxFileSize + (maxFileSize + 7) / 8;
 static_assert(maxHuffmanInput <= UINT32_MAX);
 \end{lstlisting}
-Theo cận ở mục 3.2, ngay cả khi mọi byte đều là literal, kích thước dãy token vẫn không vượt \code{maxHuffmanInput}. Tổng trọng số tại gốc bằng độ dài dãy, nên kiểm tra \code{static\_assert} bảo đảm mọi trọng số đều nằm trong phạm vi biểu diễn của kiểu số nguyên 32 bit không dấu.
+Theo cận ở mục 3.2, ngay cả khi mọi byte đều là byte nguyên văn, kích thước dãy token vẫn không vượt \code{maxHuffmanInput}. Tổng trọng số tại gốc bằng độ dài dãy, nên kiểm tra \code{static\_assert} bảo đảm mọi trọng số đều nằm trong phạm vi biểu diễn của kiểu số nguyên 32 bit không dấu.
 
 \subsubsection{Biểu diễn và xây dựng cây}
-Mỗi nút của cây được lưu trong một \code{vector<Node>}. Nút lá giữ giá trị ký hiệu. Nút trong dùng hai chỉ số \code{left}, \code{right} để liên kết đến con. Khi hàng đợi lấy ra một nút, chương trình chỉ cần biết trọng số và chỉ số của nó trong mảng.
+Mỗi nút của cây được lưu trong một \code{vector<Node>}. Nút lá giữ giá trị ký hiệu. Nút trong dùng hai chỉ số \code{left}, \code{right} để liên kết đến con. Khi hàng đợi lấy ra một nút, chương trình chỉ cần biết trọng số và chỉ số của nút trong mảng.
 \begin{lstlisting}
 using Entry = pair<uint32_t, int>;
 priority_queue<Entry, vector<Entry>, greater<>> queue;
@@ -256,7 +251,6 @@ Chẳng hạn, với \code{baac} ở mục 2.4, lá \code{a} và nút ghép từ
 
 Với $k>0$ ký hiệu, cây có $k$ lá và $k-1$ nút trong. Số nút tối đa là 511. Thời gian dựng cây là $O(k\log k)$ với $k\ge2$ do mỗi lần ghép thực hiện hai lần lấy nút và một lần chèn vào hàng đợi.
 
-\clearpage
 \subsubsection{Sinh từ mã bằng duyệt sâu (DFS)}
 Hàm \code{assignCodes()} duyệt từ gốc xuống từng lá. Dãy \code{path} giữ các bit trên đường đi hiện tại. Khi tới lá, hàm sao chép đường đi vào \code{codes[node.symbol]} để lưu từ mã của ký hiệu đó.
 \begin{lstlisting}
@@ -274,7 +268,7 @@ void assignCodes(span<const Node> nodes, int index,
     path.pop_back();
 }
 \end{lstlisting}
-Khi đi sang trái, hàm thêm bit 0. Khi quay lại, nó đổi chính bit cuối thành 1 để đi sang phải. Sau hai lời gọi đệ quy, \code{pop\_back()} đưa đường đi về trạng thái trước khi vào nút. Nếu gốc cũng là lá, \code{path} rỗng nên biểu thức điều kiện trả về \code{Bytes\{0\}}.
+Khi đi sang trái, hàm thêm bit 0. Khi quay lại, hàm đổi chính bit cuối thành 1 để đi sang phải. Sau hai lời gọi đệ quy, \code{pop\_back()} đưa đường đi về trạng thái trước khi vào nút. Nếu gốc cũng là lá, \code{path} rỗng nên biểu thức điều kiện trả về \code{Bytes\{0\}}.
 
 \subsubsection{Đóng gói và đọc luồng bit}
 Bộ mã hóa tính tổng số bit $B=\sum_s f_s\lambda_s$, với $f_s$ là tần suất và $\lambda_s$ là độ dài từ mã của ký hiệu $s$. Phép chia nguyên \code{(encodedBits + 7) / 8} làm tròn lên để đủ chỗ cho cả byte cuối. Hàm \code{reserve()} dành chỗ cho các byte này sau bảng tần suất.
@@ -293,26 +287,25 @@ Bit Huffman được ghi từ bit cao nhất đến bit thấp nhất. Khi bắt
 
 Ví dụ \code{100011} được đệm thành \code{10001100}, tức \code{8C}. Cộng bốn byte ghi độ dài dãy token, ta có kích thước phương án nén $P=4+(2+5k)+\lceil B/8\rceil$ byte.
 
-\clearpage
 \topic{Giải mã và kiểm tra tính hợp lệ}
 Hàm \code{huffmanDecode()} nhận số byte token cần khôi phục là $m$. Trong phạm vi hàm này, đối số \code{originalSize} có giá trị $m$. Kích thước gốc của khối $n$ được dùng ở bước LZ77 sau đó.
 
-\begin{pseudocode}{unhuff}{Decoding exactly $m$ bytes from a Huffman bitstream}
-\State Read the frequency table $f$, verify that its counts sum to $m$, and build the tree
-\State $T\gets$ an empty byte sequence
+\begin{pseudocode}{unhuff}{Giải mã đúng $m$ byte từ luồng bit Huffman}
+\State Đọc bảng tần suất $f$, kiểm tra tổng các tần suất bằng $m$, rồi dựng cây
+\State $T\gets$ dãy byte rỗng
 \While{$|T|<m$}
-  \State $u\gets$ the root of the tree
-  \If{$u$ is a leaf}
-    \State Read one bit and verify that it is 0
+  \State $u\gets$ nút gốc của cây
+  \If{$u$ là lá}
+    \State Đọc một bit và kiểm tra bit đó bằng 0
   \Else
-    \While{$u$ is not a leaf}
-      \State Read one bit and move $u$ to its left child for 0 or its right child for 1
+    \While{$u$ chưa phải lá}
+      \State Đọc một bit; bit 0 chuyển $u$ sang con trái, bit 1 chuyển sang con phải
     \EndWhile
   \EndIf
-  \State Verify that $f[u.\mathit{symbol}]>0$ and decrement this count by 1
-  \State Append $u.\mathit{symbol}$ to $T$
+  \State Kiểm tra $f[u.\mathit{symbol}]>0$ rồi giảm bộ đếm này đi 1
+  \State Nối $u.\mathit{symbol}$ vào cuối $T$
 \EndWhile
-\State Verify that all padding bits are zero and no trailing bytes remain
+\State Kiểm tra mọi bit đệm đều bằng 0 và luồng không còn byte thừa
 \State \Return $T$
 \end{pseudocode}
 
@@ -326,9 +319,8 @@ Hàm \code{huffmanDecode()} nhận số byte token cần khôi phục là $m$. T
 Với $m$ byte đầu vào và $k$ ký hiệu khác nhau, đếm tần suất cần $O(m)$ thời gian. Dựng cây cần $O(k\log(k+1))$. Gọi $D$ là tổng độ dài của $k$ từ mã khác nhau và $B$ là số bit có nghĩa của toàn bộ luồng. Duyệt cây và sao chép các đường đi cần $O(k+D)$, còn ghi hoặc đọc dãy bit cần $O(B)$. Với bảng chữ cái 256 giá trị, chiều sâu cây bị chặn nên thời gian xử lý tăng tuyến tính theo $m$.
 
 \topic{Đánh đổi khi dùng chung một cây}
-Mỗi ký hiệu của Huffman chỉ là một byte, dù nó biểu diễn cờ, khoảng cách, độ dài hay nội dung tệp. Cách này cho phép dùng chung một hàm đếm và dựng cây. Chẳng hạn, byte 0 có cùng từ mã ở trường khoảng cách và phần nguyên văn dù tần suất ở hai nơi có thể khác nhau. Mục~\ref{sec:stages} đánh giá ảnh hưởng của chi phí lưu bảng tần suất.
+Mỗi ký hiệu của Huffman chỉ là một byte, dù byte đó biểu diễn cờ, khoảng cách, độ dài hay nội dung tệp. Cách này cho phép dùng chung một hàm đếm và dựng cây. Chẳng hạn, byte 0 có cùng từ mã ở trường khoảng cách và phần nguyên văn dù tần suất ở hai nơi có thể khác nhau.
 
-\clearpage
 \subsection{Thiết kế định dạng lưu trữ MARC}
 Hàm \code{compress()} thử nén trước, sau đó so sánh toàn bộ kích thước kết quả với khối gốc. Nếu kết quả lớn hơn, hàm trả về các byte ban đầu theo phương thức Store. Khi hai kích thước bằng nhau, chương trình giữ phương thức nén.
 \begin{lstlisting}
@@ -340,10 +332,10 @@ Compressed compress(ByteView input) {
 }
 \end{lstlisting}
 \topic{Bố cục tệp}
-Mỗi tệp lưu trữ mở đầu bằng bốn byte \code{MARC}, phiên bản \code{u16} có giá trị 2 và số mục \code{u32}. Với mỗi mục, chương trình ghi lần lượt độ dài tên \code{u16}, các byte tên tệp, kích thước gốc \code{u64}, kích thước đã lưu \code{u64}, phương thức \code{u8} và phần dữ liệu tương ứng.
+Mỗi tệp lưu trữ mở đầu bằng bốn byte \code{MARC}, phiên bản \code{u16} có giá trị 2 và số mục \code{u32}. Với mỗi mục, chương trình ghi lần lượt độ dài tên \code{u16}, các byte tên tệp, kích thước gốc \code{u64}, kích thước đã lưu \code{u64}, phương thức \code{u8} và phần dữ liệu tương ứng. Bảng~\ref{tab:methods} liệt kê ba phương thức và cách đọc phần dữ liệu của từng mục.
 
 \begin{table}[H]\centering
-\caption{Phương thức lưu và cách đọc phần dữ liệu của từng mục.}
+\caption{Phương thức lưu và cách đọc phần dữ liệu của từng mục.}\label{tab:methods}
 \small\begin{tabularx}{\linewidth}{@{}lcY@{}}
 \toprule
 Phương thức & Giá trị & Nội dung payload\\\midrule
@@ -361,13 +353,12 @@ Khi mở tệp, chương trình lưu vị trí bắt đầu payload của mỗi 
 
 Bộ ghi dùng ba mã 0, 1, 2 của MARC, độc lập với trường loại khối của DEFLATE. Trong mục có mã 2, từng khối dùng mã 0 hoặc 1. Để đọc tệp MARC phiên bản 2 do chương trình cũ tạo ra, \code{readMethod()} còn ánh xạ mã cũ 3 về 1 và 4 về 2.
 
-\clearpage
 \subsection{Xử lý dữ liệu theo khối}
 \code{createArchive()} luôn ghi phiên bản 2. Tệp dài tối đa 1 MiB dùng trực tiếp phương thức 0 hoặc 1. Tệp lớn hơn dùng phương thức 2. Hàm \code{forEachSourceBlock()} đọc lần lượt từng khối 1 MiB, khối cuối có thể ngắn hơn. Mỗi khối có thể tự chọn phương thức nén khác với khối trước.
 
 Bộ đệm đọc nguồn chiếm tối đa 1 MiB. Ngoài vùng này, chương trình còn cần bộ nhớ cho chỉ mục LZ77, dãy token và dữ liệu nén. Xử lý lần lượt từng khối giúp bộ nhớ làm việc không tăng theo toàn bộ chiều dài tệp.
 
-\noindent\textbf{Ghi và đọc tệp nhiều khối.}
+\topic{Ghi và đọc tệp nhiều khối}
 Trong nhánh xử lý tệp nhiều khối, mỗi lần gọi hàm nhận một khối và ghi ngay dữ liệu tương ứng. Kích thước đã lưu của mục bao gồm cả các tiêu đề khối, mỗi tiêu đề dài $4+4+1=9$ byte.
 \begin{lstlisting}
 forEachSourceBlock(source, [&](ByteView block) {
@@ -379,7 +370,7 @@ forEachSourceBlock(source, [&](ByteView block) {
     writeBytes(out, compressed.payload);
 });
 \end{lstlisting}
-Khi bắt đầu ghi một mục, chương trình chưa biết tổng kích thước sau nén của tất cả các khối. Nó ghi tạm số 0 vào trường kích thước và lưu vị trí trường này trong \code{sizeOffset}. Sau khi xử lý xong khối cuối, chương trình quay lại cập nhật giá trị thật.
+Khi bắt đầu ghi một mục, chương trình chưa biết tổng kích thước sau nén của tất cả các khối. Chương trình ghi tạm số 0 vào trường kích thước và lưu vị trí trường này trong \code{sizeOffset}. Sau khi xử lý xong khối cuối, chương trình quay lại cập nhật giá trị thật.
 \begin{lstlisting}
 const auto end = out.tellp();
 out.seekp(sizeOffset);
@@ -396,7 +387,6 @@ Với $b$ khối có kích thước gốc $n_i$ và kích thước nén thử $P
 \]
 Nếu mọi khối đều dùng Store, phần dữ liệu tăng $9b$ byte do tiêu đề. Giới hạn kích thước khối cho phép tái sử dụng bộ đệm nhưng cũng làm mất các tham chiếu đến khối trước.
 
-\clearpage
 \subsection{Kiểm tra tính hợp lệ và an toàn dữ liệu}
 \topic{Kiểm tra khi mở tệp lưu trữ}
 Hàm \code{openArchive()} kiểm tra dấu hiệu \code{MARC}, phiên bản 2, số mục từ 1 đến 4\,096 và tổng kích thước giải nén tối đa 1 TiB. Tên tệp phải dài từ 1 đến 255 byte. Hàm \code{validateName()} loại tên \code{.}, \code{..}, dấu phân cách đường dẫn, dấu hai chấm và các ký tự điều khiển. Tập hợp tên đã đọc giúp phát hiện mục trùng tên.

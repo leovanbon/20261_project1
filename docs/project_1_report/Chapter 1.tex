@@ -4,7 +4,7 @@ Trong một tệp dữ liệu cảm biến, tên trường và tên trạm có t
 
 Một cách tiết kiệm dung lượng là thay đoạn lặp bằng chỉ dẫn sao chép từ phần dữ liệu đã có. Đó là ý tưởng của LZ77~\cite{lz}. Một cách khác là dành ít bit hơn cho các ký hiệu thường gặp, như trong mã hóa Huffman~\cite{huff}. Đồ án khảo sát cách kết hợp hai thuật toán này trong một chương trình lưu trữ tệp viết bằng C++20.
 
-Khi cài đặt, có hai câu hỏi cần giải quyết. Làm thế nào tìm được đoạn lặp đủ dài mà không phải thử mọi vị trí trong phần dữ liệu đã đọc? Sau khi thay các đoạn lặp bằng chỉ dẫn sao chép, việc mã hóa tiếp các chỉ dẫn ấy có còn tiết kiệm dung lượng nếu tính cả bảng mã?
+Khi cài đặt, có hai vấn đề cần giải quyết. Thứ nhất, cần tìm được đoạn lặp đủ dài mà không phải thử mọi vị trí trong phần dữ liệu đã đọc. Thứ hai, sau khi thay các đoạn lặp bằng chỉ dẫn sao chép, cần xác định việc mã hóa tiếp các chỉ dẫn ấy có còn tiết kiệm dung lượng hay không nếu tính cả chi phí bảng mã.
 
 \subsection{Phát biểu bài toán}
 Cho một tập gồm $r$ tệp thường có tên phân biệt. Mỗi tệp là một dãy byte bất kỳ, có thể rỗng. Cần xây dựng chương trình tạo một tệp lưu trữ duy nhất, liệt kê các mục bên trong và khôi phục những tệp được chọn mà không phải giải nén các mục khác.
@@ -17,7 +17,6 @@ Hai dãy phải có cùng độ dài và cùng giá trị tại mọi vị trí.
 
 Bên cạnh kích thước sau nén, đồ án đánh giá thời gian mã hóa, thời gian giải mã và lượng bộ nhớ cần cho các cấu trúc tìm kiếm. Việc đối chiếu từng byte sau giải mã được thực hiện trước khi chấp nhận kết quả đo.
 
-\clearpage
 \subsection{Mục tiêu và phạm vi đồ án}
 Mini Archive Manager (\code{marc}) là công cụ dòng lệnh do đồ án xây dựng. Phần cốt lõi gồm bộ tìm đoạn lặp LZ77, bộ mã hóa Huffman và các hàm giải mã tương ứng. Cả hai thuật toán được cài đặt trực tiếp bằng C++20.
 

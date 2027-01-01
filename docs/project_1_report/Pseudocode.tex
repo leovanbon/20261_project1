@@ -4,13 +4,21 @@
 \providecommand{\theHpseudo}{\theHsection.\arabic{pseudo}}
 \algrenewcommand\alglinenumber[1]{\footnotesize\color{ink!70!black}#1}
 \algrenewcommand\algorithmicindent{1.5em}
+\algrenewcommand\algorithmicend{\textbf{hết}}
+\algrenewcommand\algorithmicif{\textbf{nếu}}
+\algrenewcommand\algorithmicthen{\textbf{thì}}
+\algrenewcommand\algorithmicelse{\textbf{ngược lại}}
+\algrenewcommand\algorithmicfor{\textbf{với}}
+\algrenewcommand\algorithmicdo{}
+\algrenewcommand\algorithmicwhile{\textbf{khi}}
+\algrenewcommand\algorithmicreturn{\textbf{trả về}}
 \newenvironment{pseudocode}[2]{%
   \par\noindent\begin{minipage}{\linewidth}%
   \refstepcounter{pseudo}\label{alg:#1}%
   \addcontentsline{psd}{subsection}{\protect\numberline{\thepseudo}#2}%
   \setlength{\parskip}{0pt}\renewcommand{\baselinestretch}{1.08}\small
   {\color{ink}\hrule height .8pt}\vspace{5pt}
-  {\color{ink}\bfseries Pseudocode \thepseudo.\quad #2\par}
+  {\color{ink}\bfseries Mã giả \thepseudo.\quad #2\par}
   \vspace{4pt}{\color{CodeFrame}\hrule}
   \begin{algorithmic}[1]%
 }{%
