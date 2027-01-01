@@ -7,7 +7,7 @@ Một cách tiết kiệm dung lượng là thay đoạn lặp bằng chỉ dẫ
 Khi cài đặt, có hai vấn đề cần giải quyết. Thứ nhất, cần tìm được đoạn lặp đủ dài mà không phải thử mọi vị trí trong phần dữ liệu đã đọc. Thứ hai, sau khi thay các đoạn lặp bằng chỉ dẫn sao chép, cần xác định việc mã hóa tiếp các chỉ dẫn ấy có còn tiết kiệm dung lượng hay không nếu tính cả chi phí bảng mã.
 
 \subsection{Phát biểu bài toán}
-Cho một tập gồm $r$ tệp thường có tên phân biệt. Mỗi tệp là một dãy byte bất kỳ, có thể rỗng. Cần xây dựng chương trình tạo một tệp lưu trữ duy nhất, liệt kê các mục bên trong và khôi phục những tệp được chọn mà không phải giải nén các mục khác.
+Cho một tập gồm $r$ tệp thông thường (regular file) có tên không trùng lặp. Mỗi tệp là một dãy byte bất kỳ, có thể rỗng. Cần xây dựng chương trình tạo một tệp lưu trữ duy nhất, liệt kê các mục bên trong và khôi phục những tệp được chọn mà không phải giải nén các mục khác.
 
 Gọi $X$ là một khối đầu vào, $E$ là phép mã hóa kèm thông tin cần thiết để giải mã, và $D$ là phép giải mã tương ứng. Điều kiện đúng đắn là
 \[
@@ -22,7 +22,7 @@ Mini Archive Manager (\code{marc}) là công cụ dòng lệnh do đồ án xây
 
 \topic{Mục tiêu}
 \begin{points}
-\item Dùng bảng băm và mảng vòng để tìm các đoạn lặp trong cửa sổ trượt. Đo ảnh hưởng của số ứng viên được xét đến kích thước kết quả.
+\item Dùng bảng băm và mảng vòng để tìm các đoạn lặp trong cửa sổ trượt. Đo ảnh hưởng của giới hạn ứng viên đến kích thước kết quả.
 \item Dựng cây Huffman bằng hàng đợi ưu tiên, sinh từ mã bằng duyệt cây và đóng gói các bit thành byte. Phân tích chi phí lưu bảng tần suất.
 \item Kết hợp hai thuật toán để lưu trữ nhiều tệp, hỗ trợ trích xuất chọn lọc và kiểm tra khả năng khôi phục dữ liệu bằng các bộ thử tự động.
 \end{points}
@@ -36,4 +36,4 @@ Do đó, ngay cả khi tách phần dữ liệu nén khỏi tệp MARC, phần n
 Chương trình chia tệp lớn thành các khối độc lập, mỗi khối tối đa 1 MiB. Một tệp MARC chứa tối đa 4\,096 mục, mỗi tên dài tối đa 255 byte. Tổng kích thước gốc được giới hạn ở 1 TiB. Đây là giới hạn thiết kế trong mã nguồn. Các phép đo ở Chương 4 sử dụng những mẫu nhỏ hơn nhiều.
 
 \subsection{Bố cục báo cáo}
-Chương 2 trình bày cơ sở lý thuyết của LZ77 và Huffman cùng phạm vi áp dụng DEFLATE. Chương 3 giải thích các cấu trúc dữ liệu, thuật toán và định dạng MARC. Chương 4 kiểm tra tính đúng đắn, đo hiệu quả từng bước nén và khảo sát độ sâu tìm kiếm. Chương 5 tổng kết kết quả, hạn chế và hướng phát triển. Các phụ lục hướng dẫn sử dụng, đọc tệp nhị phân và tái lập thực nghiệm.
+Chương 2 trình bày cơ sở lý thuyết của LZ77 và Huffman cùng phạm vi áp dụng DEFLATE. Chương 3 giải thích các cấu trúc dữ liệu, thuật toán và định dạng MARC. Chương 4 kiểm tra tính đúng đắn, đo hiệu quả từng bước nén và khảo sát giới hạn ứng viên của chuỗi băm. Chương 5 tổng kết kết quả, hạn chế và hướng phát triển. Các phụ lục hướng dẫn sử dụng, đọc tệp nhị phân và tái lập thực nghiệm.

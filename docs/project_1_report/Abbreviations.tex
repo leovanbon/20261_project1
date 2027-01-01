@@ -5,16 +5,16 @@
 \midrule
 MARC & Định dạng tệp lưu trữ của Mini Archive Manager, phiên bản 2.\\
 RFC & Tài liệu đặc tả kỹ thuật. RFC~1951 mô tả định dạng DEFLATE.\\
-Token & Một chỉ dẫn của LZ77, có thể là một byte nguyên văn hoặc một tham chiếu.\\
+Token & Một chỉ dẫn của LZ77, có thể là 1 byte nguyên văn hoặc một tham chiếu.\\
 Payload & Phần dữ liệu của một mục lưu trữ, sau các trường mô tả mục.\\
 CLI & Giao diện dòng lệnh của chương trình \code{marc}.\\
 LZ77 & Phương pháp nén dựa vào lịch sử dữ liệu của Ziv và Lempel, công bố năm 1977.\\
-Byte, bit & Một byte gồm 8 bit. Các giá trị như \code{FF} hoặc \code{0xFF} được viết ở hệ thập lục phân.\\
+Byte, bit & 1 byte gồm 8 bit. Các giá trị như \code{FF} hoặc \code{0xFF} được viết ở hệ thập lục phân.\\
 KiB, MiB, GiB, TiB & Lần lượt bằng $2^{10}$, $2^{20}$, $2^{30}$ và $2^{40}$ byte.\\
 \code{u8}, \code{u16}, \code{u32}, \code{u64} & Số nguyên không dấu rộng 8, 16, 32 hoặc 64 bit.\\
 $X,n$ & Khối đầu vào và số byte của khối. Chỉ số bắt đầu từ 0.\\
 $p,q$ & Vị trí đang mã hóa và vị trí ứng viên trong lịch sử.\\
-$W,L,C$ & Kích thước cửa sổ, độ dài khớp tối đa và số ứng viên tối đa mỗi lần tìm.\\
+$W,L,C$ & Kích thước cửa sổ, độ dài khớp tối đa và giới hạn ứng viên, tức số ứng viên tối đa được xét mỗi lần tìm.\\
 $(d,\ell)$ & Tham chiếu lùi $d$ byte rồi sao chép $\ell$ byte.\\
 $u,v$ & Số token nguyên văn và số token tham chiếu.\\
 $T,m$ & Dãy byte biểu diễn các token LZ77 và độ dài của dãy.\\

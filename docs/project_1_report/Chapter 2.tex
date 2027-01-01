@@ -3,7 +3,7 @@ Chương này trình bày nguyên lý nén không mất mát và phương pháp 
 \subsection{Tổng quan về nén dữ liệu không mất mát}
 Nén không mất mát cho phép khôi phục nguyên vẹn dãy byte đầu vào. Đối với tệp văn bản, hai nguồn dư thừa dễ quan sát là các từ hoặc cụm từ xuất hiện nhiều lần và sự chênh lệch giữa số lần xuất hiện của các ký tự.
 
-\textbf{Mã hóa từ điển} khai thác các dãy lặp lại. Với \code{ABCABCX}, sau khi ghi \code{ABC}, bộ nén có thể thay lần xuất hiện thứ hai bằng chỉ dẫn lùi ba byte và sao chép ba byte. Trong phương pháp LZ77 do Ziv và Lempel giới thiệu năm 1977, phần dữ liệu vừa xử lý đóng vai trò từ điển~\cite{lz}.
+\textbf{Mã hóa từ điển} khai thác các dãy lặp lại. Với \code{ABCABCX}, sau khi ghi \code{ABC}, bộ nén có thể thay lần xuất hiện thứ hai bằng chỉ dẫn lùi 3 byte và sao chép 3 byte. Trong phương pháp LZ77 do Ziv và Lempel giới thiệu năm 1977, phần dữ liệu vừa xử lý đóng vai trò từ điển~\cite{lz}.
 
 \textbf{Mã hóa entropy} khai thác tần suất của từng ký hiệu. Thuật toán Huffman gán từ mã ngắn hơn cho các ký hiệu thường gặp để giảm tổng số bit cần ghi~\cite{huff}.
 
@@ -37,7 +37,7 @@ Biến thể LZ77 trong đồ án quét dữ liệu từ trái sang phải. Tạ
 \item \textbf{Byte nguyên văn} (\emph{literal}) ghi trực tiếp byte hiện tại nếu không có đoạn khớp đủ dài.
 \end{points}
 
-MARC dùng cửa sổ $W=32\,768$ byte (32 KiB) và độ dài khớp từ 3 đến 258 byte. Khoảng cách được ghi bằng hai byte. Vì $0\le\ell-3\le255$, chỉ cần một byte để ghi độ dài sau khi trừ 3.
+MARC dùng cửa sổ $W=32\,768$ byte (32 KiB) và độ dài khớp từ 3 đến 258 byte. Khoảng cách được ghi bằng 2 byte. Vì $0\le\ell-3\le255$, chỉ cần 1 byte để ghi độ dài sau khi trừ 3.
 \subsubsection{Thuật toán mã hóa và giải mã}
 
 \begin{pseudocode}{lz}{Mã hóa LZ77 với cửa sổ trượt}
@@ -58,7 +58,7 @@ MARC dùng cửa sổ $W=32\,768$ byte (32 KiB) và độ dài khớp từ 3 đ�
 \EndWhile
 \end{pseudocode}
 
-\textbf{Ví dụ.} Với \code{ABCABCX}, ba lượt đầu phát \code{A}, \code{B}, \code{C}. Khi đó cửa sổ chứa \code{ABC}, phần còn lại là \code{ABCX}. Bộ nén tìm được đoạn \code{ABC} cách vị trí hiện tại ba byte nên phát $(3,3)$. Lượt cuối ghi \code{X}. Dãy token thu được là
+\textbf{Ví dụ.} Với \code{ABCABCX}, ba lượt đầu phát \code{A}, \code{B}, \code{C}. Khi đó cửa sổ chứa \code{ABC}, phần còn lại là \code{ABCX}. Bộ nén tìm được đoạn \code{ABC} cách vị trí hiện tại 3 byte nên phát $(3,3)$. Lượt cuối ghi \code{X}. Dãy token thu được là
 \[
  \code{A},\quad\code{B},\quad\code{C},\quad(3,3),\quad\code{X}.
 \]
@@ -82,7 +82,7 @@ Bộ giải mã đọc lần lượt các token. Với byte nguyên văn, bộ g
 \end{pseudocode}
 
 \subsubsection{Tham chiếu chồng lấn}
-Bộ giải mã dùng chính phần dữ liệu đã khôi phục làm lịch sử và đọc lại vị trí nguồn sau mỗi lần ghi thêm một byte. Vì thế, độ dài $\ell$ có thể lớn hơn khoảng cách $d$. Chẳng hạn, sau khi ghi một byte \code{A}, tham chiếu $(1,200)$ tạo thêm 200 byte \code{A}. Hình~\ref{fig:overlap} minh họa cơ chế này.
+Bộ giải mã dùng chính phần dữ liệu đã khôi phục làm lịch sử và đọc lại vị trí nguồn sau mỗi lần ghi thêm 1 byte. Vì thế, độ dài $\ell$ có thể lớn hơn khoảng cách $d$. Chẳng hạn, sau khi ghi 1 byte \code{A}, tham chiếu $(1,200)$ tạo thêm 200 byte \code{A}. Hình~\ref{fig:overlap} minh họa cơ chế này.
 
 
 
@@ -96,7 +96,7 @@ Bộ giải mã dùng chính phần dữ liệu đã khôi phục làm lịch s�
  \node[font=\small] at (\i,.76) {\i};}
 \draw[arr] (2,-.45) -- (2,-.9) -- node[below] {$d=2$} (0,-.9) -- (0,-.45);
 \draw[decorate,decoration={brace,amplitude=5pt},deepred,thick]
- (1.5,1.1) -- node[above=5pt,font=\small]{Sáu byte cần sao chép} (7.5,1.1);
+ (1.5,1.1) -- node[above=5pt,font=\small]{6 byte cần sao chép} (7.5,1.1);
 \node[anchor=west,font=\small] at (8.3,.56) {$q=0$, $p=2$};
 \node[anchor=west,font=\small] at (8.3,-.24) {Token $(2,6)$};
 \end{tikzpicture}
@@ -107,16 +107,16 @@ Bộ giải mã dùng chính phần dữ liệu đã khôi phục làm lịch s�
 \subsubsection{Bài toán tìm kiếm đoạn khớp}
 Với $n$ byte đầu vào và độ dài khớp tối đa cố định, thử mọi vị trí trong cửa sổ rộng $W$ cần tới $O(nW)$ phép so sánh.
 
-\textbf{Chuỗi băm} (\emph{hash chain}) nhóm các vị trí theo giá trị băm của ba byte đầu. Bộ nén chỉ xét một số vị trí trong cùng nhóm, từ mới đến cũ. Vì các dãy khác nhau có thể trùng giá trị băm, bộ nén vẫn phải so sánh từng byte.
+\textbf{Chuỗi băm} (\emph{hash chain}) nhóm các vị trí theo giá trị băm của 3 byte đầu. Bộ nén chỉ xét một số vị trí trong cùng nhóm, từ mới đến cũ. Vì các dãy khác nhau có thể trùng giá trị băm, bộ nén vẫn phải so sánh từng byte.
 
 
 Vị trí gần nhất chưa chắc cho đoạn khớp dài nhất. Trong \code{abcXabcYabcX}, nếu chỉ xét lần xuất hiện gần nhất của \code{abc}, bộ nén sẽ bỏ qua ký tự \code{X} khớp ở lần xuất hiện đầu tiên. Mục 3.3 trình bày cách giới hạn lượt tìm, còn mục~\ref{sec:chain} đánh giá ảnh hưởng của giới hạn này.
 
 \subsubsection{Bài toán biểu diễn token}
 \topic{Cơ chế phân biệt byte nguyên văn với tham chiếu}
-Sau khi ghi \code{AB}, bộ giải mã gặp dãy \code{02 00 03}. Riêng giá trị \code{02} chưa đủ để bộ giải mã quyết định sao chép nguyên byte đó hay đọc cả ba byte để lấy tham chiếu $(2,6)$.
+Sau khi ghi \code{AB}, bộ giải mã gặp dãy \code{02 00 03}. Riêng giá trị \code{02} chưa đủ để bộ giải mã quyết định sao chép nguyên byte đó hay đọc cả 3 byte để lấy tham chiếu $(2,6)$.
 
-MARC đặt một \textbf{byte cờ} trước mỗi nhóm tối đa tám token. Bit có giá trị 0 báo đọc một byte nguyên văn, giá trị 1 báo đọc ba byte của một tham chiếu. Với \code{ABABABAB}, ba bit đọc từ thấp đến cao là \code{0, 0, 1}, ứng với \code{A}, \code{B} và $(2,6)$. Huffman mã hóa cả cờ và nội dung token. Hình~\ref{fig:flags} cho thấy thứ tự đọc các bit của byte cờ.
+MARC đặt một \textbf{byte cờ} trước mỗi nhóm tối đa 8 token. Bit có giá trị 0 báo đọc 1 byte nguyên văn, giá trị 1 báo đọc 3 byte của một tham chiếu. Với \code{ABABABAB}, 3 bit đọc từ thấp đến cao là \code{0, 0, 1}, ứng với \code{A}, \code{B} và $(2,6)$. Huffman mã hóa cả cờ và nội dung token. Hình~\ref{fig:flags} cho thấy thứ tự đọc các bit của byte cờ.
 
 \begin{figure}[H]\centering
 \begin{tikzpicture}[x=1.04cm]
@@ -132,12 +132,12 @@ MARC đặt một \textbf{byte cờ} trước mỗi nhóm tối đa tám token. 
 \draw[arr] (6,-.42) -- (b.north);
 \draw[arr] (7,-.42) -- (a.north);
 \end{tikzpicture}
-\caption{Ba bit thấp của byte cờ, đọc lần lượt từ $b_0$ đến $b_2$.}\label{fig:flags}
+\caption{3 bit thấp của byte cờ, đọc lần lượt từ $b_0$ đến $b_2$.}\label{fig:flags}
 \end{figure}
-Số \code{04} viết dưới dạng nhị phân là \code{00000100}. Năm bit cao còn lại đều bằng 0. Khi đã khôi phục đủ tám byte gốc, bộ giải mã dừng lại và kiểm tra năm bit này. Nếu chỉ nhìn vào byte cờ mà không biết kích thước đầu ra, bộ giải mã có thể nhầm năm bit chưa dùng với năm token nguyên văn.
+Số \code{04} viết dưới dạng nhị phân là \code{00000100}. 5 bit cao còn lại đều bằng 0. Khi đã khôi phục đủ 8 byte gốc, bộ giải mã dừng lại và kiểm tra 5 bit này. Nếu chỉ nhìn vào byte cờ mà không biết kích thước đầu ra, bộ giải mã có thể nhầm 5 bit chưa dùng với 5 token nguyên văn.
 
 \topic{Chi phí của cách biểu diễn}
-Một byte nguyên văn chiếm một byte dữ liệu. Một tham chiếu chiếm ba byte, gồm hai byte khoảng cách và một byte độ dài rút gọn. Trong ví dụ trên, luồng token dài $1+2+3=6$ byte, gồm một byte cờ, hai byte nguyên văn và một tham chiếu. Với đầu vào không tìm thấy đoạn khớp, cứ tám byte nguyên văn lại phát sinh một byte cờ. Luồng trung gian khi đó dài hơn dữ liệu ban đầu khoảng 12,5\%.
+1 byte nguyên văn chiếm 1 byte dữ liệu. Một tham chiếu chiếm 3 byte, gồm 2 byte khoảng cách và 1 byte độ dài rút gọn. Trong ví dụ trên, luồng token dài $1+2+3=6$ byte, gồm 1 byte cờ, 2 byte nguyên văn và một tham chiếu. Với đầu vào không tìm thấy đoạn khớp, cứ 8 byte nguyên văn lại phát sinh 1 byte cờ. Luồng trung gian khi đó dài hơn dữ liệu ban đầu khoảng 12,5\%.
 
 \topic{Cơ sở áp dụng mã hóa Huffman sau LZ77}
 Ngay cả khi không còn nhiều chuỗi lặp dài, các byte trong luồng token vẫn có thể phân bố không đều. Ví dụ, khoảng cách nhỏ hơn 256 làm byte cao của trường khoảng cách luôn bằng 0. Nếu byte này xuất hiện nhiều lần, một từ mã ngắn có thể tiết kiệm dung lượng. Cần tính cả chi phí của bảng mã để biết bước này có lợi hay không.
@@ -171,7 +171,7 @@ Huffman xây dựng mã tiền tố nhị phân có tổng độ dài nhỏ nh�
 \subsubsection{Tính tối ưu của mã Huffman}
 Khi hai cây có trọng số $a$ và $b$ trở thành hai cây con của một nút mới, mỗi lá bên dưới sâu thêm một mức. Tổng số bit tăng đúng $a+b$. Do đó với ít nhất hai ký hiệu, tổng số bit bằng tổng trọng số của các nút cha tạo ra trong quá trình ghép.
 
-Trong cây tối ưu, có thể đổi hai ký hiệu ít gặp nhất vào hai lá anh em sâu nhất mà không tăng chi phí. Thu cặp lá này thành một nút có trọng số tổng làm chi phí giảm đúng tổng ấy. Bài toán còn lại có ít hơn một ký hiệu. Lập luận quy nạp này cho phép chọn hai nút có trọng số nhỏ nhất ở mỗi bước.
+Trong cây tối ưu, có thể đổi hai ký hiệu ít gặp nhất vào hai nút lá cùng cha ở mức sâu nhất mà không tăng chi phí. Thu cặp lá này thành một nút có trọng số tổng làm tổng chi phí giảm đi đúng bằng giá trị đó. Bài toán còn lại có ít hơn một ký hiệu. Lập luận quy nạp này cho phép chọn hai nút có trọng số nhỏ nhất ở mỗi bước.
 
 \subsubsection{Mã hóa và giải mã}
 Cây được dựng từ dưới lên, còn từ mã được xác định từ trên xuống. Quy ước đi sang trái ghi 0, đi sang phải ghi 1. Ví dụ, với dãy \code{baac}, tần suất của \code{a}, \code{b}, \code{c} lần lượt là 2, 1, 1. Đầu tiên ghép \code{b} và \code{c} thành một nút trọng số 2. Sau đó ghép nút vừa tạo với lá \code{a} để được gốc trọng số 4. Hình~\ref{fig:tree} minh họa cây và các từ mã thu được.
@@ -196,20 +196,20 @@ Ký hiệu & Đường đi & Từ mã\\\midrule
 \caption{Cây Huffman và các từ mã của dãy \code{baac}.}\label{fig:tree}
 \end{figure}
 
-Theo thứ tự đầu vào, ta ghép \code{10}, \code{0}, \code{0}, \code{11} thành \code{100011}. Sáu bit này đúng bằng tổng hai trọng số ghép $2+4$. Mã cố định cho ba ký hiệu cần hai bit mỗi ký hiệu, tức tám bit cho cả dãy. Phép so sánh này chỉ tính phần mang tin, chưa cộng chi phí lưu bảng mã.
+Theo thứ tự đầu vào, các bit \code{10}, \code{0}, \code{0}, \code{11} ghép thành \code{100011}. 6 bit này đúng bằng tổng hai trọng số ghép $2+4$. Mã cố định cho ba ký hiệu cần 2 bit mỗi ký hiệu, tức 8 bit cho cả dãy. Phép so sánh này chỉ tính phần mang tin, chưa cộng chi phí lưu bảng mã.
 
-Trong ví dụ này, độ dài từ mã trung bình là $6/4=1{,}5$ bit mỗi ký hiệu. Sau khi thêm bit đệm, cả hai cách mã hóa đều cần một byte.
+Trong ví dụ này, độ dài từ mã trung bình là $6/4=1{,}5$ bit mỗi ký hiệu. Sau khi thêm bit đệm, cả hai cách mã hóa đều cần 1 byte.
 
 \topic{Hai trường hợp cần quy ước}
-Nếu nhiều nút cùng trọng số, hai phía cần chọn cùng thứ tự. Trong ví dụ trên, lá \code{a} được tạo trước nút ghép từ \code{b} và \code{c}, nên lá này được lấy ra trước và đặt bên trái. Nếu cây chỉ có một lá, đường từ gốc đến lá không có cạnh. MARC gán cho ký hiệu duy nhất một bit 0 để mỗi lần giải mã vẫn đọc một bit.
+Nếu nhiều nút cùng trọng số, hai phía cần chọn cùng thứ tự. Trong ví dụ trên, lá \code{a} được tạo trước nút ghép từ \code{b} và \code{c}, nên lá này được lấy ra trước và đặt bên trái. Nếu cây chỉ có một lá, đường từ gốc đến lá không có cạnh. MARC gán cho ký hiệu duy nhất 1 bit 0 để mỗi lần giải mã vẫn đọc 1 bit.
 
 \topic{Biểu diễn bảng mã và dãy bit}
 Bộ nén có thể truyền độ dài từ mã theo quy ước chuẩn tắc, như trong khối Huffman động của DEFLATE. Cách khác là truyền trực tiếp tần suất, sau đó bộ giải mã dựng lại cây theo cùng quy tắc. MARC chọn cách thứ hai để dùng chung hàm dựng cây ở hai chiều.
 
-Các từ mã được nối liên tiếp và đóng gói thành byte. Với \code{baac}, hai bit 0 được thêm vào cuối để tạo \code{10001100}. Bộ giải mã dừng sau bốn ký hiệu và kiểm tra hai bit đệm. Nếu tiếp tục đọc đến hết byte, bộ giải mã sẽ nhầm hai bit này với hai ký hiệu \code{a}.
+Các từ mã được nối liên tiếp và đóng gói thành byte. Với \code{baac}, 2 bit 0 được thêm vào cuối để tạo \code{10001100}. Bộ giải mã dừng sau bốn ký hiệu và kiểm tra 2 bit đệm. Nếu tiếp tục đọc đến hết byte, bộ giải mã sẽ nhầm 2 bit này với hai ký hiệu \code{a}.
 
 \subsection{Phạm vi áp dụng DEFLATE trong đồ án}\label{sec:scope}
-MARC và DEFLATE đều có thể biểu diễn \code{ABABABAB} bằng hai byte nguyên văn \code{A}, \code{B} và một tham chiếu lùi 2 byte, dài 6 byte. Sự khác biệt xuất hiện khi bộ nén phải ghi ba chỉ dẫn này thành một luồng mà bên giải mã đọc được. Bảng~\ref{tab:deflate} đối chiếu hai cách biểu diễn.
+MARC và DEFLATE đều có thể biểu diễn \code{ABABABAB} bằng 2 byte nguyên văn \code{A}, \code{B} và một tham chiếu lùi 2 byte, dài 6 byte. Sự khác biệt xuất hiện khi bộ nén phải ghi ba chỉ dẫn này thành một luồng mà bên giải mã đọc được. Bảng~\ref{tab:deflate} đối chiếu hai cách biểu diễn.
 
 \begin{table}[H]\centering
 \caption{Đối chiếu cách biểu diễn dữ liệu nén của DEFLATE và MARC.}\label{tab:deflate}
@@ -217,8 +217,8 @@ MARC và DEFLATE đều có thể biểu diễn \code{ABABABAB} bằng hai byte 
 \begin{tabularx}{\linewidth}{@{}p{3cm}YY@{}}
 \toprule
 Đặc điểm & DEFLATE theo RFC~1951~\cite{rfc} & MARC, phương thức 1\\\midrule
-Phân biệt token & Các mã 0--255 chỉ byte nguyên văn, 257--285 chỉ độ dài. & Mỗi nhóm tối đa tám token có một byte cờ.\\
-Độ dài và khoảng cách & Mã độ dài, mã khoảng cách và các bit bổ sung nếu cần. & Hai byte khoảng cách, sau đó một byte ghi độ dài trừ 3.\\
+Phân biệt token & Các mã 0--255 chỉ byte nguyên văn, 257--285 chỉ độ dài. & Mỗi nhóm tối đa 8 token có 1 byte cờ.\\
+Độ dài và khoảng cách & Mã độ dài, mã khoảng cách và các bit bổ sung nếu cần. & 2 byte khoảng cách, sau đó 1 byte ghi độ dài trừ 3.\\
 Bảng mã & Hai bảng cho dữ liệu nén. Có thể dùng bảng cố định hoặc mô tả độ dài từ mã trong khối động. & Một cây chung cho các byte của luồng token. Bộ nén ghi bảng tần suất.\\
 Kết thúc & Ký hiệu 256 kết thúc khối Huffman. & Độ dài dãy token và kích thước gốc xác định điểm dừng của từng bước.\\
 Lịch sử LZ77 & Tham chiếu có thể đi qua biên khối trong cửa sổ 32 KiB. & Mỗi khối có lịch sử riêng, tối đa 32 KiB.\\
@@ -228,6 +228,6 @@ Lịch sử LZ77 & Tham chiếu có thể đi qua biên khối trong cửa sổ 
 
 \textbf{Trong DEFLATE}, với cách phân tích trên, bộ nén dùng các ký hiệu 65 và 66 cho \code{A} và \code{B}, mã độ dài 260 cho 6 byte, mã khoảng cách 1 cho khoảng cách 2, rồi ký hiệu 256 để kết thúc khối. Đây là các chỉ số tra bảng mã, không phải dãy byte trên đĩa. Hai giá trị độ dài và khoảng cách này đều không cần bit bổ sung~\cite[mục 3.2.5]{rfc}.
 
-\textbf{Trong MARC}, dãy trung gian là \code{04 41 42 02 00 03} ở hệ thập lục phân. Byte cờ \code{04} đánh dấu token thứ ba là tham chiếu. Huffman xử lý cả sáu byte bằng cùng một bảng. Ví dụ này minh họa bước mã hóa thử. Với đầu vào chỉ dài tám byte, chương trình cuối cùng chọn Store.
+\textbf{Trong MARC}, dãy trung gian là \code{04 41 42 02 00 03} ở hệ thập lục phân. Byte cờ \code{04} đánh dấu token thứ ba là tham chiếu. Huffman xử lý cả 6 byte bằng cùng một bảng. Ví dụ này minh họa bước mã hóa thử. Với đầu vào chỉ dài 8 byte, chương trình cuối cùng chọn Store.
 
-Giới hạn 64 ứng viên là lựa chọn để kiểm soát thời gian tìm kiếm. RFC~1951 cho phép bộ nén giới hạn phạm vi tìm kiếm~\cite[mục 3.3 và 4]{rfc}. Điểm khiến bộ giải mã DEFLATE không đọc được dữ liệu MARC nằm ở quy ước ghi token, bảng mã và cấu trúc khối.
+Giới hạn ứng viên 64 là lựa chọn để kiểm soát thời gian tìm kiếm. RFC~1951 cho phép bộ nén giới hạn phạm vi tìm kiếm~\cite[mục 3.3 và 4]{rfc}. Điểm khiến bộ giải mã DEFLATE không đọc được dữ liệu MARC nằm ở quy ước ghi token, bảng mã và cấu trúc khối.

@@ -26,7 +26,7 @@ Lệnh \code{cmp} trả về mã 0 khi hai tệp giống nhau. Tệp token chứ
 Tùy chọn & Tác dụng\\\midrule
 \code{-cf} & Tạo tệp MARC có tên ngay sau nhóm tùy chọn. Có thể đưa nhiều tệp nguồn vào cùng một tệp lưu trữ.\\
 \code{-tvf} & Liệt kê tên, kích thước gốc, dung lượng đã lưu và phương thức của từng mục.\\
-\code{-xf} & Trích xuất các tên chỉ định. Bỏ danh sách tên để lấy toàn bộ nội dung.\\
+\code{-xf} & Trích xuất các tên chỉ định. Không truyền danh sách tên nếu cần trích xuất toàn bộ các mục.\\
 \code{-C} & Chỉ định thư mục đích khi trích xuất.\\
 \code{-T} & Xuất thêm luồng token LZ77 trước bước mã hóa Huffman.\\
 \bottomrule
@@ -46,12 +46,12 @@ Tệp \code{long.bin} gồm 130 cặp ký tự \code{AB}. Dưới đây là toà
 \end{lstlisting}
 
 \topic{Đọc tiêu đề và thông tin mục}
-Bốn byte đầu là chữ ký \code{MARC}. Hai trường kế tiếp cho biết phiên bản 2 và số mục bằng 1. Tại \code{0x0A}, hai byte \code{08 00} báo tên dài 8 byte. Đọc tiếp 8 byte thu được \code{long.bin}. Các số nguyên nhiều byte đều lưu byte thấp trước.
+4 byte đầu là chữ ký \code{MARC}. Hai trường kế tiếp cho biết phiên bản 2 và số mục bằng 1. Tại \code{0x0A}, 2 byte \code{08 00} báo tên dài 8 byte. Đọc tiếp 8 byte thu được \code{long.bin}. Các số nguyên nhiều byte đều lưu byte thấp trước.
 
-Trường 8 byte tại \code{0x14} bắt đầu bằng \code{04 01}, tức $4+256=260$ byte gốc. Trường tại \code{0x1C} bắt đầu bằng \code{26}, tức 38 byte đã lưu. Byte \code{01} ở \code{0x24} chọn LZ77 kết hợp Huffman. Bốn byte tiếp theo cho độ dài luồng token $m=6$, hai byte sau đó cho số ký hiệu $k=6$.
+Trường 8 byte tại \code{0x14} bắt đầu bằng \code{04 01}, tức $4+256=260$ byte gốc. Trường tại \code{0x1C} bắt đầu bằng \code{26}, tức 38 byte đã lưu. Byte \code{01} ở \code{0x24} chọn LZ77 kết hợp Huffman. 4 byte tiếp theo cho độ dài luồng token $m=6$, 2 byte sau đó cho số ký hiệu $k=6$.
 
-\topic{Giải mã hai byte cuối}
-Từ \code{0x2B} đến hết \code{0x48} là sáu cặp ký hiệu và tần suất. Mỗi ký hiệu chỉ xuất hiện một lần. Áp dụng quy tắc xử lý các nút đồng trọng số ở mục 3.4, ta thu được bảng sau.
+\topic{Giải mã 2 byte cuối}
+Từ \code{0x2B} đến hết \code{0x48} là sáu cặp ký hiệu và tần suất. Mỗi ký hiệu chỉ xuất hiện một lần. Áp dụng quy tắc xử lý các nút đồng trọng số ở mục 3.4 thu được bảng sau.
 
 \begin{center}
 \begin{tabular*}{.85\linewidth}{@{\extracolsep{\fill}}lcccccc@{}}
@@ -62,7 +62,7 @@ Từ mã & \code{100} & \code{101} & \code{110} & \code{111} & \code{00} & \code
 \end{tabular*}
 \end{center}
 
-Hai byte \code{DC B1} cho dãy bit \code{110 111 00 101 100 01}. Tra bảng theo thứ tự từ trái sang phải thu được \code{04 41 42 02 00 FF}. Byte cờ \code{04} cho biết hai token đầu là \code{A}, \code{B} và token thứ ba là tham chiếu. Khoảng cách bằng 2, độ dài bằng $255+3=258$. Sao chép lần lượt 258 byte từ vị trí cách cuối đầu ra hai byte sẽ khôi phục đủ 130 cặp \code{AB}.
+2 byte \code{DC B1} cho dãy bit \code{110 111 00 101 100 01}. Tra bảng theo thứ tự từ trái sang phải thu được \code{04 41 42 02 00 FF}. Byte cờ \code{04} cho biết 2 token đầu là \code{A}, \code{B} và token thứ ba là tham chiếu. Khoảng cách bằng 2, độ dài bằng $255+3=258$. Sao chép lần lượt 258 byte từ vị trí cách cuối đầu ra 2 byte sẽ khôi phục đủ 130 cặp \code{AB}.
 
 Vị trí kết thúc \code{0x4B} tương ứng với $10+19+8+38=75$ byte. Trong đó 37 byte mô tả tệp lưu trữ và mục duy nhất, còn 38 byte là dữ liệu nén.
 
@@ -73,4 +73,4 @@ Vị trí kết thúc \code{0x4B} tương ứng với $10+19+8+38=75$ byte. Tron
 r=docs/project_1_report/measurements
 sh "$r/run.sh" build/report/silesia.zip
 \end{lstlisting}
-Thư mục \code{build/report/} chứa hai tệp kết quả. Tệp \code{silesia.csv} ghi kết quả của 12 tệp lớn và \code{chain.csv} ghi kết quả khi thay giới hạn tìm kiếm. Thư mục \code{measurements/} trong gói báo cáo chứa bản CSV dùng cho Chương 4.
+Thư mục \code{build/report/} chứa hai tệp kết quả. Tệp \code{silesia.csv} ghi kết quả của 12 tệp lớn và \code{chain.csv} ghi kết quả khi thay giới hạn ứng viên. Thư mục \code{measurements/} trong gói báo cáo chứa bản CSV dùng cho Chương 4.

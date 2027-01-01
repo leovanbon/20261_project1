@@ -10,9 +10,10 @@ Bước Huffman chỉ có lợi khi phần tiết kiệm đủ bù chi phí lưu
 \subsection{Hạn chế}
 MARC dùng byte cờ, một cây Huffman chung và bảng tần suất riêng cho từng khối. Ngay cả khi bỏ tiêu đề tệp MARC, dữ liệu nén theo phương thức 1 vẫn không tương thích với bộ giải mã DEFLATE theo RFC~1951. Cửa sổ LZ77 được khởi tạo lại ở đầu mỗi khối nên các đoạn lặp qua biên khối không được tận dụng.
 
-Chương trình kiểm tra cấu trúc và kích thước nhưng chưa có mã kiểm tra toàn vẹn. Một lỗi làm thay đổi nội dung mà vẫn giữ đúng cấu trúc có thể lọt qua các bước kiểm tra. Chương trình cũng chưa lưu cây thư mục và quyền truy cập của từng tệp.
+Chương trình kiểm tra cấu trúc và kích thước nhưng chưa có mã kiểm tra toàn vẹn. Một lỗi làm thay đổi nội dung mà vẫn giữ đúng cấu trúc có thể không bị phát hiện trong các bước kiểm tra. Chương trình cũng chưa lưu cây thư mục và quyền truy cập của từng tệp.
 
 \subsection{Hướng phát triển}
 Ưu tiên đầu tiên là bổ sung CRC32 cho từng khối và kiểm thử bằng cách chủ động thay đổi một số bit trong tệp đã lưu. Tiếp theo, có thể thử truyền độ dài từ mã chuẩn tắc để giảm chi phí bảng tần suất, rồi đo lại trên cùng bộ dữ liệu. Các khối độc lập cũng cho phép nén song song nếu kết quả được ghi theo đúng thứ tự.
 
+\enlargethispage{3\baselineskip}
 Để hỗ trợ DEFLATE chuẩn, có thể bổ sung một phương thức nén sinh luồng đúng theo RFC~1951, kiểm chứng bằng cách cho bộ giải mã độc lập khôi phục chính xác đầu vào.
